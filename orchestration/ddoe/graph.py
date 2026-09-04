@@ -3,7 +3,7 @@ from typing import Any, Dict
 from langgraph.graph import END, START, StateGraph
 
 from .complexity import compute_complexity
-from .schemas import DebateState
+from .schemas import AgentOutput, DebateState 
 from .selector import select_agents
 
 
@@ -59,16 +59,21 @@ def route_to_next_agent(state: DebateState) -> str:
 
 
 def make_agent_node(agent_name: str):
-    """Create a placeholder node for one DDOE agent."""
+    """Create a placeholder node that returns a standardized AgentOutput."""
 
     def run_agent(state: DebateState) -> Dict[str, Any]:
-        """Record execution of the selected placeholder agent."""
+        """Record a standardized placeholder output for the selected agent."""
         agent_results = dict(state.agent_results)
 
-        agent_results[agent_name] = {
-            "agent": agent_name,
-            "status": "selected",
-        }
+        output = AgentOutput(
+            agent=agent_name,
+            findings=[],
+            confidence=0.0,
+            evidence=[],
+            issues=[],
+        )
+
+        agent_results[agent_name] = output
 
         return {
             "agent_results": agent_results,

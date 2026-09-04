@@ -1,5 +1,5 @@
 import pytest
-
+from orchestration.ddoe.schemas import AgentOutput, DebateState
 from orchestration.ddoe.graph import build_ddoe_graph
 
 
@@ -80,7 +80,7 @@ def test_ddoe_graph_skips_unnecessary_agents_for_simple_argument():
     assert decisions["bias_detection"].selected is False
 
 
-def test_ddoe_graph_records_selected_agent_execution():
+def test_ddoe_graph_records_standardized_agent_output():
     graph = build_ddoe_graph()
 
     state = {
@@ -107,8 +107,14 @@ def test_ddoe_graph_records_selected_agent_execution():
     assert set(result["agent_results"]) == set(result["required_agents"])
 
     for agent in result["required_agents"]:
-        assert result["agent_results"][agent]["agent"] == agent
-        assert result["agent_results"][agent]["status"] == "selected"
+        output = result["agent_results"][agent]
+
+        assert isinstance(output, AgentOutput)
+        assert output.agent == agent
+        assert output.findings == []
+        assert output.confidence == 0.0
+        assert output.evidence == []
+        assert output.issues == []
 
 def test_ddoe_graph_does_not_execute_unselected_agents():
     graph = build_ddoe_graph()
