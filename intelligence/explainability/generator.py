@@ -1,5 +1,6 @@
 from intelligence.ace.schemas import ConsensusResult
 from intelligence.rre.schemas import ReliabilityScore
+from intelligence.explainability.schemas import FinalOutput
 
 
 def generate_final_output(
@@ -36,21 +37,21 @@ def generate_final_output(
         * 100
     )
 
-    return {
-        "argument_score": argument_score,
-        "evidence_quality": round(
+    return FinalOutput(
+        argument_score=argument_score,
+        evidence_quality=round(
             reliability.evidence_quality * 100
         ),
-        "logical_consistency": round(
+        logical_consistency=round(
             reliability.logical_reliability * 100
         ),
-        "reliability": round(
+        reliability=round(
             reliability.overall_reliability * 100
         ),
-        "verdict": consensus.overall_verdict,
-        "strengths": strengths,
-        "weaknesses": weaknesses,
-        "detected_fallacies": fallacies,
-        "conflicts_resolved": consensus.conflicts,
-        "citations": [],
-    }
+        verdict=consensus.overall_verdict,
+        strengths=strengths,
+        weaknesses=weaknesses,
+        detected_fallacies=fallacies,
+        conflicts_resolved=consensus.conflicts,
+        citations=[],
+    )

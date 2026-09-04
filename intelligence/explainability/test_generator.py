@@ -42,19 +42,19 @@ def test_generate_final_output():
         agent_outputs,
     )
 
-    assert result["argument_score"] == 80
-    assert result["evidence_quality"] == 65
-    assert result["logical_consistency"] == 85
-    assert result["reliability"] == 80
-    assert result["verdict"] == "PARTIALLY_SUPPORTED"
+    assert result.argument_score == 80
+    assert result.evidence_quality == 65
+    assert result.logical_consistency == 85
+    assert result.reliability == 80
+    assert result.verdict == "PARTIALLY_SUPPORTED"
 
-    assert "Relevant supporting sources found" in result["strengths"]
-    assert "Weak reasoning" in result["weaknesses"]
-    assert "Alternative explanation" in result["weaknesses"]
-    assert "False cause" in result["detected_fallacies"]
+    assert "Relevant supporting sources found" in result.strengths
+    assert "Weak reasoning" in result.weaknesses
+    assert "Alternative explanation" in result.weaknesses
+    assert "False cause" in result.detected_fallacies
 
-    assert result["conflicts_resolved"] == []
-    assert result["citations"] == []
+    assert result.conflicts_resolved == []
+    assert result.citations == []
 
 
 def test_empty_agent_outputs():
@@ -83,13 +83,13 @@ def test_empty_agent_outputs():
         {},
     )
 
-    assert result["argument_score"] == 54
-    assert result["verdict"] == "UNSUPPORTED"
-    assert result["strengths"] == []
-    assert result["weaknesses"] == []
-    assert result["detected_fallacies"] == []
-    assert result["conflicts_resolved"] == []
-    assert result["citations"] == []
+    assert result.argument_score == 54
+    assert result.verdict == "UNSUPPORTED"
+    assert result.strengths == []
+    assert result.weaknesses == []
+    assert result.detected_fallacies == []
+    assert result.conflicts_resolved == []
+    assert result.citations == []
 
 
 def test_conflicts_are_included():
@@ -118,8 +118,8 @@ def test_conflicts_are_included():
         {},
     )
 
-    assert result["verdict"] == "CONTRADICTED"
-    assert result["conflicts_resolved"] == [
+    assert result.verdict == "CONTRADICTED"
+    assert result.conflicts_resolved == [
         "Agents have strongly conflicting verdicts."
     ]
 
@@ -163,12 +163,12 @@ def test_logical_findings_and_issues():
         agent_outputs,
     )
 
-    assert result["detected_fallacies"] == [
+    assert result.detected_fallacies == [
         "Ad hominem",
         "False dilemma",
     ]
 
-    assert result["weaknesses"] == [
+    assert result.weaknesses == [
         "Missing evidence",
         "Weak assumption",
     ]
@@ -209,7 +209,7 @@ def test_devils_advocate_findings_become_weaknesses():
         agent_outputs,
     )
 
-    assert result["weaknesses"] == [
+    assert result.weaknesses == [
         "Alternative explanation",
         "Counterargument identified",
     ]
@@ -254,4 +254,4 @@ def test_expected_output_fields():
         "citations",
     }
 
-    assert set(result.keys()) == expected_fields
+    assert set(result.model_dump().keys()) == expected_fields
