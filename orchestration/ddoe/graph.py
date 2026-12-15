@@ -1,75 +1,156 @@
-"""LangGraph workflow for the Dynamic Debate Orchestration Engine."""
+"""Dynamic LangGraph workflow for the Debate Orchestration Engine."""
 from typing import Any, Callable
-from langgraph.graph import END, StateGraph
-from orchestration.ddoe.agent_runner import AgentRegistry, execute_selected_agents, run_agent
+
+from langgraph.graph import END, START, StateGraph
+
+from orchestration.ddoe.agent_runner import AgentRegistry, run_agent
 from orchestration.ddoe.complexity import compute_complexity
 from orchestration.ddoe.schemas import AgentOutput, DebateState
 from orchestration.ddoe.selector import select_agents
 
 Parser = Callable[[str], Any]
+AGENT_NAMES = [
+    "argument_parser",
+    "evidence_retrieval",
+    "fact_checker",
+    "logical_analysis",
+    "bias_detection",
+    "devil_advocate",
+    "debate_judge",
+]
+
 
 def _default_parser(text: str) -> Any:
+    # Import lazily so importing DDOE does not require GEMINI_API_KEY.
     from agents.argument_parser.parser import parse_argument
     return parse_argument(text)
 
-def build_ddoe_graph(parser_fn: Parser | None = None, agent_registry: AgentRegistry | None = None):
-    """Build and compile DDOE; concrete agent implementations are injected by name."""
-    parse, registry = parser_fn or _default_parser, agent_registry or {}
 
-    def parse_node(state: DebateState) -> DebateState:
+def _claim_ids(argument_graph: dict[str, Any]) -> list[str]:
+    return [
+        str(claim["id"])
+        for claim in argument_graph.get("claims", [])
+        if isinstance(claim, dict) and claim.get("id") is not None
+    ]
+
+
+def build_ddoe_graph(
+    parser_fn: Parser | None = None,
+    agent_registry: AgentRegistry | None = None,
+):
+    """Build DDOE with conditional routing through only the selected agents."""
+    parse = parser_fn or _default_parser
+    registry = agent_registry or {}
+
+    def parse_node(state: DebateState) -> dict[str, Any]:
         parsed = parse(state["raw_text"])
-        graph = parsed.model_dump() if hasattr(parsed, "model_dump") else parsed
-        if not isinstance(graph, dict):
+        argument_graph = parsed.model_dump() if hasattr(parsed, "model_dump") else parsed
+        if not isinstance(argument_graph, dict):
             raise TypeError("The argument parser must return an ArgumentGraph or dictionary")
-        state["argument_graph"] = graph
-        ids = [str(c["id"]) for c in graph.get("claims", []) if isinstance(c, dict) and c.get("id") is not None]
-        output = AgentOutput(agent="argument_parser", findings=[f"Parsed {len(graph.get('claims', []))} claims and {len(graph.get('premises', []))} premises."], confidence=1.0, claim_ids=ids, metadata={"conclusion": graph.get("conclusion", "")})
-        state.setdefault("agent_results", {})["argument_parser"] = [output.model_dump()]
-        state.setdefault("errors", [])
-        return state
+        parser_output = AgentOutput(
+            agent="argument_parser",
+            findings=[
+                f"Parsed {len(argument_graph.get('claims', []))} claims and "
+                f"{len(argument_graph.get('premises', []))} premises."
+            ],
+            confidence=1.0,
+            claim_ids=_claim_ids(argument_graph),
+            metadata={"conclusion": argument_graph.get("conclusion", "")},
+        )
+        return {
+            "argument_graph": argument_graph,
+            "agent_results": {"argument_parser": [parser_output.model_dump()]},
+            "errors": [],
+        }
 
-    def complexity_node(state: DebateState) -> DebateState:
-        state["complexity"] = compute_complexity(state["argument_graph"]).model_dump()
-        return state
+    def complexity_node(state: DebateState) -> dict[str, Any]:
+        return {"complexity": compute_complexity(state["argument_graph"]).model_dump()}
 
-    def selection_node(state: DebateState) -> DebateState:
+    def selection_node(state: DebateState) -> dict[str, Any]:
         from orchestration.ddoe.schemas import ComplexityScore
         complexity = ComplexityScore.model_validate(state["complexity"])
-        selected = select_agents(complexity)
-        state["complexity"] = complexity.model_dump()
-        state["required_agents"] = selected
-        state["selection_log"] = complexity.selection_reasons
-        return state
+        required = select_agents(complexity)
+        return {
+            "complexity": complexity.model_dump(),
+            "required_agents": required,
+            "selection_log": complexity.selection_reasons,
+        }
 
-    def execute_node(state: DebateState) -> DebateState:
-        return execute_selected_agents(state, registry)
+    def make_agent_node(agent_name: str):
+        def execute(state: DebateState) -> dict[str, Any]:
+            outputs = run_agent(state, agent_name, registry.get(agent_name))
+            results = dict(state.get("agent_results", {}))
+            results[agent_name] = outputs
+            return {"agent_results": results}
+        return execute
 
-    def judge_node(state: DebateState) -> DebateState:
-        if "debate_judge" in state.get("required_agents", []):
-            state.setdefault("agent_results", {})["debate_judge"] = run_agent(state, "debate_judge", registry.get("debate_judge"))
-        return state
+    def route_to_first_agent(state: DebateState) -> str:
+        for name in state.get("required_agents", []):
+            if name != "argument_parser":
+                return name
+        return END
 
-    def finalize_node(state: DebateState) -> DebateState:
-        results = state.get("agent_results", {}).get("debate_judge", [])
-        status = results[0].get("status") if results else "not_run"
-        state["final_output"] = {"status": "completed" if status == "completed" else "pending", "judge_status": status, "message": "Debate evaluation completed." if status == "completed" else "DDOE orchestration completed; a debate_judge handler is not yet available or did not complete."}
-        return state
+    def route_to_next_agent(state: DebateState) -> str:
+        results = state.get("agent_results", {})
+        for name in state.get("required_agents", []):
+            if name != "argument_parser" and name not in results:
+                return name
+        return END
+
+    def finalize_node(state: DebateState) -> dict[str, Any]:
+        judge_results = state.get("agent_results", {}).get("debate_judge", [])
+        judge_status = judge_results[0].get("status") if judge_results else "not_run"
+        return {
+            "final_output": {
+                "status": "completed" if judge_status == "completed" else "pending",
+                "judge_status": judge_status,
+                "message": (
+                    "Debate evaluation completed."
+                    if judge_status == "completed"
+                    else "DDOE orchestration completed; a debate_judge handler is not yet available or did not complete."
+                ),
+            }
+        }
 
     workflow = StateGraph(DebateState)
-    for name, node in [("parse", parse_node), ("complexity", complexity_node), ("select_agents", selection_node), ("execute_agents", execute_node), ("debate_judge", judge_node), ("finalize", finalize_node)]:
-        workflow.add_node(name, node)
-    workflow.set_entry_point("parse")
+    workflow.add_node("parse", parse_node)
+    workflow.add_node("complexity", complexity_node)
+    workflow.add_node("select_agents", selection_node)
+    workflow.add_node("finalize", finalize_node)
+    for name in AGENT_NAMES:
+        if name != "argument_parser":
+            workflow.add_node(name, make_agent_node(name))
+
+    workflow.add_edge(START, "parse")
     workflow.add_edge("parse", "complexity")
     workflow.add_edge("complexity", "select_agents")
-    workflow.add_edge("select_agents", "execute_agents")
-    workflow.add_edge("execute_agents", "debate_judge")
-    workflow.add_edge("debate_judge", "finalize")
+    destinations = {name: name for name in AGENT_NAMES if name != "argument_parser"}
+    destinations[END] = END
+    workflow.add_conditional_edges("select_agents", route_to_first_agent, destinations)
+    for name in AGENT_NAMES:
+        if name != "argument_parser":
+            workflow.add_conditional_edges(name, route_to_next_agent, destinations)
+    workflow.add_edge(END, "finalize")
     workflow.add_edge("finalize", END)
     return workflow.compile()
 
-def run_ddoe(raw_text: str, parser_fn: Parser | None = None, agent_registry: AgentRegistry | None = None) -> dict[str, Any]:
-    """Run DDOE and return the complete state."""
+
+def run_ddoe(
+    raw_text: str,
+    parser_fn: Parser | None = None,
+    agent_registry: AgentRegistry | None = None,
+) -> dict[str, Any]:
+    """Run DDOE and return the complete workflow state."""
     if not raw_text or not raw_text.strip():
         raise ValueError("Argument text cannot be empty.")
     graph = build_ddoe_graph(parser_fn=parser_fn, agent_registry=agent_registry)
-    return graph.invoke({"raw_text": raw_text, "argument_graph": {}, "complexity": {}, "required_agents": [], "selection_log": {}, "agent_results": {}, "final_output": None, "errors": []})
+    return graph.invoke({
+        "raw_text": raw_text,
+        "argument_graph": {},
+        "complexity": {},
+        "required_agents": [],
+        "selection_log": {},
+        "agent_results": {},
+        "final_output": None,
+        "errors": [],
+    })
