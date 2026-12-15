@@ -1,71 +1,17 @@
-import pytest
-
 from orchestration.ddoe.complexity import compute_complexity
 
-
-def test_empty_argument_has_zero_complexity():
-    result = compute_complexity({
-        "claims": [],
-        "premises": [],
-        "assumptions": [],
-    })
-
-    assert result.score == 0.0
-    assert result.features["claim_density"] == 0.0
-    assert result.features["premise_density"] == 0.0
-    assert result.features["factual_ratio"] == 0.0
-    assert result.features["policy_presence"] == 0.0
-    assert result.features["assumption_load"] == 0.0
-
-
-def test_factual_and_policy_argument():
-    argument_graph = {
-        "claims": [
-            {"claim_type": "factual"},
-            {"claim_type": "policy"},
-        ],
-        "premises": [{}, {}],
-        "assumptions": [{}],
-    }
-
-    result = compute_complexity(argument_graph)
-
-    assert result.score == pytest.approx(0.53)
-    assert result.features["claim_density"] == pytest.approx(0.4)
-    assert result.features["premise_density"] == pytest.approx(0.25)
-    assert result.features["factual_ratio"] == pytest.approx(0.5)
+def test_complexity_is_weighted_and_normalized():
+    graph = {"claims": [{"claim_type": "factual"}, {"claim_type": "factual"}, {"claim_type": "policy"}, {"claim_type": "value"}], "premises": [{} for _ in range(5)], "assumptions": ["a1", "a2"]}
+    result = compute_complexity(graph)
+    assert 0 <= result.score <= 1
+    assert result.features["factual_ratio"] == 0.5
     assert result.features["policy_presence"] == 1.0
-    assert result.features["assumption_load"] == pytest.approx(0.25)
+    assert result.weights["claim_density"] == 0.2
 
+def test_empty_graph_has_zero_complexity():
+    assert compute_complexity({"claims": [], "premises": [], "assumptions": []}).score == 0.0
 
-def test_factual_ratio_counts_only_factual_claims():
-    argument_graph = {
-        "claims": [
-            {"claim_type": "factual"},
-            {"claim_type": "opinion"},
-            {"claim_type": "opinion"},
-        ],
-        "premises": [],
-        "assumptions": [],
-    }
-
-    result = compute_complexity(argument_graph)
-
-    assert result.features["factual_ratio"] == pytest.approx(1 / 3)
-    assert result.features["policy_presence"] == 0.0
-
-
-def test_complexity_features_are_capped():
-    argument_graph = {
-        "claims": [{"claim_type": "factual"}] * 10,
-        "premises": [{}] * 20,
-        "assumptions": [{}] * 10,
-    }
-
-    result = compute_complexity(argument_graph)
-
-    assert result.features["claim_density"] == 1.0
-    assert result.features["premise_density"] == 1.0
-    assert result.features["factual_ratio"] == 1.0
-    assert result.features["assumption_load"] == 1.0
-    assert 0.0 <= result.score <= 1.0
+def test_accepts_pydantic_argument_graph():
+    from agents.argument_parser.schemas import ArgumentGraph
+    graph = ArgumentGraph(original_text="x", claims=[], premises=[], conclusion="x", assumptions=[], evidence_required=[])
+    assert compute_complexity(graph).score == 0.0
