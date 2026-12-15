@@ -1,144 +1,33 @@
-from typing import List
+"""Rule-based agent selection with a human-readable decision trail."""
+from orchestration.ddoe.schemas import ComplexityScore
 
-from .schemas import AgentSelectionDecision, ComplexityScore
+FACTUAL_RATIO_THRESHOLD = 0.30
+COMPLEXITY_THRESHOLD = 0.50
 
-
-def select_agents(complexity: ComplexityScore) -> List[str]:
-    """
-    Select agents using deterministic, explainable rules.
-
-    Each decision is recorded so we can explain why an agent
-    was selected or skipped.
-    """
-
-    agents = ["argument_parser"]
-    decisions = []
-
-    # argument_parser is always required
-    decisions.append(
-        AgentSelectionDecision(
-            agent="argument_parser",
-            selected=True,
-            reason="Always required as the initial argument analysis agent.",
-        )
-    )
-
-    factual_ratio = complexity.features["factual_ratio"]
-    if factual_ratio > 0.3:
-        agents.extend(["evidence_retrieval", "fact_checker"])
-
-        decisions.append(
-            AgentSelectionDecision(
-                agent="evidence_retrieval",
-                selected=True,
-                reason="factual_ratio exceeded threshold.",
-                feature="factual_ratio",
-                value=factual_ratio,
-                threshold=0.3,
-            )
-        )
-        decisions.append(
-            AgentSelectionDecision(
-                agent="fact_checker",
-                selected=True,
-                reason="factual_ratio exceeded threshold.",
-                feature="factual_ratio",
-                value=factual_ratio,
-                threshold=0.3,
-            )
-        )
+def select_agents(complexity: ComplexityScore) -> list[str]:
+    features = complexity.features
+    factual_ratio, policy_presence = features.get("factual_ratio", 0.0), features.get("policy_presence", 0.0)
+    selected = ["argument_parser"]
+    reasons = {"argument_parser": "Always selected: the structured ArgumentGraph is the input to DDOE."}
+    if factual_ratio > FACTUAL_RATIO_THRESHOLD:
+        selected.extend(["evidence_retrieval", "fact_checker"])
+        reasons["evidence_retrieval"] = f"Selected because factual_ratio={factual_ratio:.2f} exceeds the {FACTUAL_RATIO_THRESHOLD:.2f} threshold."
+        reasons["fact_checker"] = reasons["evidence_retrieval"]
     else:
-        decisions.append(
-            AgentSelectionDecision(
-                agent="evidence_retrieval",
-                selected=False,
-                reason="factual_ratio did not exceed threshold.",
-                feature="factual_ratio",
-                value=factual_ratio,
-                threshold=0.3,
-            )
-        )
-        decisions.append(
-            AgentSelectionDecision(
-                agent="fact_checker",
-                selected=False,
-                reason="factual_ratio did not exceed threshold.",
-                feature="factual_ratio",
-                value=factual_ratio,
-                threshold=0.3,
-            )
-        )
-
-    if complexity.score > 0.5:
-        agents.append("logical_analysis")
-
-        decisions.append(
-            AgentSelectionDecision(
-                agent="logical_analysis",
-                selected=True,
-                reason="complexity score exceeded threshold.",
-                feature="score",
-                value=complexity.score,
-                threshold=0.5,
-            )
-        )
+        reason = f"Not selected because factual_ratio={factual_ratio:.2f} does not exceed the {FACTUAL_RATIO_THRESHOLD:.2f} threshold."
+        reasons["evidence_retrieval"] = reasons["fact_checker"] = reason
+    if complexity.score > COMPLEXITY_THRESHOLD:
+        selected.append("logical_analysis")
+        reasons["logical_analysis"] = f"Selected because complexity_score={complexity.score:.2f} exceeds the {COMPLEXITY_THRESHOLD:.2f} threshold."
     else:
-        decisions.append(
-            AgentSelectionDecision(
-                agent="logical_analysis",
-                selected=False,
-                reason="complexity score did not exceed threshold.",
-                feature="score",
-                value=complexity.score,
-                threshold=0.5,
-            )
-        )
-
-    policy_presence = complexity.features["policy_presence"]
+        reasons["logical_analysis"] = f"Not selected because complexity_score={complexity.score:.2f} does not exceed the {COMPLEXITY_THRESHOLD:.2f} threshold."
     if policy_presence > 0:
-        agents.append("bias_detection")
-
-        decisions.append(
-            AgentSelectionDecision(
-                agent="bias_detection",
-                selected=True,
-                reason="policy claim detected.",
-                feature="policy_presence",
-                value=policy_presence,
-                threshold=0.0,
-            )
-        )
+        selected.append("bias_detection")
+        reasons["bias_detection"] = "Selected because at least one policy claim was detected."
     else:
-        decisions.append(
-            AgentSelectionDecision(
-                agent="bias_detection",
-                selected=False,
-                reason="no policy claim detected.",
-                feature="policy_presence",
-                value=policy_presence,
-                threshold=0.0,
-            )
-        )
-
-    # These agents are always required at the end of the workflow.
-    agents.extend(["devil_advocate", "debate_judge"])
-
-    decisions.append(
-        AgentSelectionDecision(
-            agent="devil_advocate",
-            selected=True,
-            reason="Always included to challenge the argument.",
-        )
-    )
-    decisions.append(
-        AgentSelectionDecision(
-            agent="debate_judge",
-            selected=True,
-            reason="Always included to produce the final debate judgment.",
-        )
-    )
-
-    complexity.required_agents = agents
-    complexity.selection_decisions = decisions
-
-    return agents
+        reasons["bias_detection"] = "Not selected because no policy claim was detected."
+    selected.extend(["devil_advocate", "debate_judge"])
+    reasons["devil_advocate"] = "Always selected as the adversarial challenge stage."
+    reasons["debate_judge"] = "Always selected as the final evaluation stage."
+    complexity.required_agents, complexity.selection_reasons = selected, reasons
+    return selected
