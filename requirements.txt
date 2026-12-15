@@ -1,2 +1,4 @@
 pydantic>=2.12,<3
 langgraph>=1.2,<2
+google-genai>=1.47,<2
+pytest>=8,<10
