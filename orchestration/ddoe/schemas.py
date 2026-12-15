@@ -1,46 +1,40 @@
-from typing import Any, Dict, List, Optional
-
+"""Shared, versionable data contracts for DDOE and downstream modules."""
+from typing import Any, Literal, Optional, TypedDict
 from pydantic import BaseModel, Field
 
-
-class AgentSelectionDecision(BaseModel):
-    """Explain why an agent was selected or skipped."""
-
-    agent: str
-    selected: bool
-    reason: str
-    feature: str | None = None
-    value: float | None = None
-    threshold: float | None = None
-
-
 class ComplexityScore(BaseModel):
-    """Explainable complexity score for an argument."""
-
     score: float = Field(ge=0.0, le=1.0)
-    features: Dict[str, float]
-    required_agents: List[str] = Field(default_factory=list)
-    selection_decisions: List[AgentSelectionDecision] = Field(
-        default_factory=list
-    )
-
+    features: dict[str, float] = Field(default_factory=dict)
+    weights: dict[str, float] = Field(default_factory=dict)
+    required_agents: list[str] = Field(default_factory=list)
+    selection_reasons: dict[str, str] = Field(default_factory=dict)
 
 class AgentOutput(BaseModel):
-    """Standard output format shared by DDOE agents."""
-
     agent: str
-    findings: List[str] = Field(default_factory=list)
-    confidence: float = Field(ge=0.0, le=1.0)
-    evidence: List[str] = Field(default_factory=list)
-    issues: List[str] = Field(default_factory=list)
+    status: Literal["completed", "not_configured", "failed", "skipped"] = "completed"
+    findings: list[str] = Field(default_factory=list)
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    evidence: list[str] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    claim_id: Optional[str] = None
+    claim_ids: list[str] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
-
-class DebateState(BaseModel):
-    """Shared state passed through the DDOE workflow."""
-
+class DebateState(TypedDict, total=False):
     raw_text: str
-    argument_graph: Optional[Dict[str, Any]] = None
-    complexity: Optional[ComplexityScore] = None
-    required_agents: List[str] = Field(default_factory=list)
-    agent_results: Dict[str, Any] = Field(default_factory=dict)
-    final_output: Optional[Dict[str, Any]] = None
+    argument_graph: dict[str, Any]
+    complexity: dict[str, Any]
+    required_agents: list[str]
+    selection_log: dict[str, str]
+    agent_results: dict[str, list[dict[str, Any]]]
+    final_output: Optional[dict[str, Any]]
+    errors: list[str]
+
+class DebateResult(BaseModel):
+    argument_graph: dict[str, Any]
+    complexity: ComplexityScore
+    required_agents: list[str]
+    selection_log: dict[str, str] = Field(default_factory=dict)
+    agent_results: dict[str, list[AgentOutput]] = Field(default_factory=dict)
+    final_output: Optional[dict[str, Any]] = None
+    errors: list[str] = Field(default_factory=list)
