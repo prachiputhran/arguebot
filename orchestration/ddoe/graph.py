@@ -88,14 +88,14 @@ def build_ddoe_graph(
         for name in state.get("required_agents", []):
             if name != "argument_parser":
                 return name
-        return END
+        return "finalize"
 
     def route_to_next_agent(state: DebateState) -> str:
         results = state.get("agent_results", {})
         for name in state.get("required_agents", []):
             if name != "argument_parser" and name not in results:
                 return name
-        return END
+        return "finalize"
 
     def finalize_node(state: DebateState) -> dict[str, Any]:
         judge_results = state.get("agent_results", {}).get("debate_judge", [])
@@ -125,12 +125,11 @@ def build_ddoe_graph(
     workflow.add_edge("parse", "complexity")
     workflow.add_edge("complexity", "select_agents")
     destinations = {name: name for name in AGENT_NAMES if name != "argument_parser"}
-    destinations[END] = END
+    destinations["finalize"] = "finalize"
     workflow.add_conditional_edges("select_agents", route_to_first_agent, destinations)
     for name in AGENT_NAMES:
         if name != "argument_parser":
             workflow.add_conditional_edges(name, route_to_next_agent, destinations)
-    workflow.add_edge(END, "finalize")
     workflow.add_edge("finalize", END)
     return workflow.compile()
 
