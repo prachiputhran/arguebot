@@ -1,3 +1,4 @@
+
 from intelligence.rre.reliability import (
     score_source_reliability,
     score_evidence_quality,
@@ -19,7 +20,7 @@ def test_source_reliability_scores():
 
     assert score_source_reliability(
         [{"source_type": "government_report"}]
-    ) == 0.9
+    ) == 0.90
 
     assert score_source_reliability(
         [{"source_type": "news_major"}]
@@ -27,7 +28,7 @@ def test_source_reliability_scores():
 
     assert score_source_reliability(
         [{"source_type": "news_other"}]
-    ) == 0.6
+    ) == 0.60
 
     assert score_source_reliability(
         [{"source_type": "blog"}]
@@ -41,13 +42,13 @@ def test_source_reliability_scores():
 def test_unknown_source_type():
     assert score_source_reliability(
         [{"source_type": "unknown"}]
-    ) == 0.4
+    ) == 0.40
 
 
-def test_missing_source_type_defaults_to_blog():
+def test_missing_source_type_is_treated_as_unknown():
     assert score_source_reliability(
         [{}]
-    ) == 0.45
+    ) == 0.40
 
 
 def test_evidence_quality_scores():
