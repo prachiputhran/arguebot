@@ -7,6 +7,7 @@ from orchestration.ddoe.agent_runner import AgentRegistry, run_agent
 from orchestration.ddoe.complexity import compute_complexity
 from orchestration.ddoe.schemas import AgentOutput, DebateState
 from orchestration.ddoe.selector import select_agents
+from orchestration.ddoe.handlers import build_default_agent_registry
 
 Parser = Callable[[str], Any]
 AGENT_NAMES = [
@@ -40,7 +41,7 @@ def build_ddoe_graph(
 ):
     """Build DDOE with conditional routing through only the selected agents."""
     parse = parser_fn or _default_parser
-    registry = agent_registry or {}
+    registry = agent_registry if agent_registry is not None else build_default_agent_registry()
 
     def parse_node(state: DebateState) -> dict[str, Any]:
         parsed = parse(state["raw_text"])
@@ -99,15 +100,28 @@ def build_ddoe_graph(
 
     def finalize_node(state: DebateState) -> dict[str, Any]:
         judge_results = state.get("agent_results", {}).get("debate_judge", [])
-        judge_status = judge_results[0].get("status") if judge_results else "not_run"
+        completed = [
+            item for item in judge_results
+            if item.get("status") == "completed"
+            and item.get("metadata", {}).get("final_output")
+        ]
+        assessments = []
+        for item in completed:
+            assessment = dict(item["metadata"]["final_output"])
+            assessment["claim_id"] = item.get("claim_id")
+            assessments.append(assessment)
+        all_judges_completed = bool(judge_results) and len(completed) == len(judge_results)
         return {
             "final_output": {
-                "status": "completed" if judge_status == "completed" else "pending",
-                "judge_status": judge_status,
+                "status": "completed" if all_judges_completed else "pending",
+                "judge_status": "completed" if all_judges_completed else (
+                    judge_results[0].get("status") if judge_results else "not_run"
+                ),
+                "claim_assessments": assessments,
                 "message": (
-                    "Debate evaluation completed."
-                    if judge_status == "completed"
-                    else "DDOE orchestration completed; a debate_judge handler is not yet available or did not complete."
+                    "Debate evaluation completed for the parsed claims."
+                    if all_judges_completed
+                    else "DDOE ran, but one or more claim assessments could not be completed."
                 ),
             }
         }
