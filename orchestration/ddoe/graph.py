@@ -100,16 +100,14 @@ def build_ddoe_graph(
 
     def finalize_node(state: DebateState) -> dict[str, Any]:
         judge_results = state.get("agent_results", {}).get("debate_judge", [])
-        completed = [
-            item for item in judge_results
-            if item.get("status") == "completed"
-            and item.get("metadata", {}).get("final_output")
-        ]
+        completed = [item for item in judge_results if item.get("status") == "completed"]
         assessments = []
         for item in completed:
-            assessment = dict(item["metadata"]["final_output"])
-            assessment["claim_id"] = item.get("claim_id")
-            assessments.append(assessment)
+            final_output = item.get("metadata", {}).get("final_output")
+            if final_output:
+                assessment = dict(final_output)
+                assessment["claim_id"] = item.get("claim_id")
+                assessments.append(assessment)
         all_judges_completed = bool(judge_results) and len(completed) == len(judge_results)
         return {
             "final_output": {
