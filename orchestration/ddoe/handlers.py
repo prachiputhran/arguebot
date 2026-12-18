@@ -5,9 +5,12 @@ CLI, unit tests, and non-factual debates can run without API credentials.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from orchestration.ddoe.schemas import AgentOutput, DebateState
+
+logger = logging.getLogger(__name__)
 
 
 def _claims(state: DebateState) -> list[dict[str, Any]]:
@@ -33,7 +36,10 @@ def _evidence_for_claim(state: DebateState, claim_id: str) -> list[dict[str, Any
 def _evidence_retrieval_handler(state: DebateState):
     from agents.evidence_intelligence.evidence_ingestion import EvidenceIngestion
 
+    logger.info("Evidence retrieval: initializing Tavily and loading the embedding model. "
+                "The first model load may take a few minutes.")
     ingestion = EvidenceIngestion()
+    logger.info("Evidence retrieval services are ready.")
     outputs = []
     for claim in _claims(state):
         if str(claim.get("claim_type", "")).lower() != "factual":
@@ -42,10 +48,12 @@ def _evidence_retrieval_handler(state: DebateState):
         claim_text = str(claim.get("text", "")).strip()
         if not claim_text:
             continue
+        logger.info("Searching and retrieving evidence for claim %s.", claim_id)
         ingestion.ingest_from_web(claim_text, max_results=5)
         evidence = ingestion.retriever.retrieve_evidence(
             claim=claim_text, top_k=5, claim_id=claim_id
         )
+        logger.info("Retrieved %d evidence item(s) for claim %s.", len(evidence), claim_id)
         outputs.append(AgentOutput(
             agent="evidence_retrieval",
             claim_id=claim_id,
@@ -67,6 +75,7 @@ def _fact_checker_handler(state: DebateState):
         if str(claim.get("claim_type", "")).lower() != "factual":
             continue
         claim_id = str(claim["id"])
+        logger.info("Fact-checking claim %s with Gemini.", claim_id)
         evidence_data = _evidence_for_claim(state, claim_id)
         evidence = [Evidence.model_validate(item) for item in evidence_data]
         request = FactCheckInput(
