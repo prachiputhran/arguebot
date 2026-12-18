@@ -183,12 +183,29 @@ def to_agent_output(
         result.confidence_score * source_quality, 2
     )
     verdict = verdict_mapping[result.verdict]
-    if (
+    source_quality_downgrade = (
         result.verdict == "Supported"
         and source_quality < 0.60
-        and result.supporting_evidence
-    ):
+        and bool(result.supporting_evidence)
+    )
+    if source_quality_downgrade:
         verdict = "PARTIALLY_SUPPORTED"
+
+    explanation = result.explanation
+    if source_quality_downgrade:
+        explanation = (
+            f"{explanation} Source-quality calibration: the supplied text "
+            f"was interpreted as supportive, but the available publishers "
+            f"have a low or unverified reliability score ({source_quality:.2f}); "
+            "therefore the final verdict is PARTIALLY_SUPPORTED rather than "
+            "VERIFIED. This is a source-confidence limitation, not evidence "
+            "that the claim is false."
+        )
+    else:
+        explanation = (
+            f"{explanation} Source reliability for the supplied evidence: "
+            f"{source_quality:.2f} on a 0-1 scale."
+        )
 
     shared_evidence = [
         EvidenceItem(
@@ -209,7 +226,7 @@ def to_agent_output(
     return AgentOutput(
         agent="fact_checker",
         status="completed",
-        findings=[result.explanation],
+        findings=[explanation],
         confidence=calibrated_confidence,
         verdict=verdict,
         evidence=shared_evidence,
@@ -218,6 +235,8 @@ def to_agent_output(
         claim_ids=[result.claim_id],
         metadata={
             "supporting_evidence": result.supporting_evidence,
-            "contradicting_evidence": result.contradicting_evidence
+            "contradicting_evidence": result.contradicting_evidence,
+            "source_reliability": source_quality,
+            "source_quality_downgrade": source_quality_downgrade,
         }
     )

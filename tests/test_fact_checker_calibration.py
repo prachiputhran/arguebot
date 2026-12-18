@@ -73,3 +73,24 @@ def test_duplicate_pages_from_same_publisher_do_not_inflate_confidence():
 
     assert output.verdict == "VERIFIED"
     assert output.confidence == 0.9
+
+
+
+def test_low_quality_downgrade_is_explained_in_findings():
+    evidence = [
+        Evidence(
+            evidence_id="evidence-1",
+            claim_id="claim-1",
+            evidence_text="A passage relevant to the claim.",
+            source_type="unclassified",
+            source_name="unknown.example",
+            url="https://unknown.example/article",
+        )
+    ]
+
+    output = to_agent_output(_result(), evidence)
+
+    assert output.verdict == "PARTIALLY_SUPPORTED"
+    assert "source-quality calibration" in output.findings[0].lower()
+    assert "not evidence that the claim is false" in output.findings[0].lower()
+    assert output.metadata["source_quality_downgrade"] is True

@@ -154,3 +154,39 @@ def test_research_fallback_query_adds_research_terms():
     query = _research_search_query("AI improves student learning outcomes.")
 
     assert query == "AI improves student learning outcomes research study evidence"
+
+
+
+def test_mdpi_is_classified_as_peer_reviewed(monkeypatch):
+    _, EvidenceIngestion = _load_evidence_components(monkeypatch)
+    ingestion = EvidenceIngestion.__new__(EvidenceIngestion)
+
+    assert ingestion.classify_source("https://www.mdpi.com/2076-3417/14/1/123") == "peer_reviewed"
+
+
+def test_publication_year_is_extracted_from_article_metadata(monkeypatch):
+    _, EvidenceIngestion = _load_evidence_components(monkeypatch)
+    ingestion = EvidenceIngestion.__new__(EvidenceIngestion)
+
+    text = "Article title. Published online 14 March 2024. Abstract begins here."
+    assert ingestion.extract_publication_year(text) == 2024
+
+
+def test_relevant_passage_extraction_omits_unrelated_article_sections(monkeypatch):
+    _, EvidenceIngestion = _load_evidence_components(monkeypatch)
+    ingestion = EvidenceIngestion.__new__(EvidenceIngestion)
+
+    text = (
+        "The article begins with unrelated institutional information that is not "
+        "useful for the question. "
+        "Adaptive learning systems adjust lesson difficulty based on student "
+        "performance and provide immediate feedback to learners. "
+        "The bibliography lists many unrelated publications and historical titles."
+    )
+    passage = ingestion.extract_relevant_passages(
+        "Adaptive learning systems adjust lesson difficulty based on student performance",
+        text,
+    )
+
+    assert "adjust lesson difficulty" in passage
+    assert "bibliography" not in passage
