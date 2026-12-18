@@ -1,4 +1,6 @@
 
+from urllib.parse import urlparse
+
 from intelligence.rre.schemas import ReliabilityScore
 
 
@@ -53,8 +55,20 @@ def score_source_reliability(citations):
         return 0.30
 
     scores = []
+    seen_sources = set()
 
     for citation in citations:
+        url = _get_value(citation, "url")
+        source_name = _get_value(citation, "source_name")
+        domain = urlparse(url).netloc.lower().removeprefix("www.") if url else ""
+        source_key = domain or str(source_name or "").strip().lower()
+
+        # Multiple pages from one publisher are not independent sources.
+        if source_key and source_key in seen_sources:
+            continue
+        if source_key:
+            seen_sources.add(source_key)
+
         source_type = _get_value(citation, "source_type")
 
         # Unknown or missing source types are not assumed to be blogs.
@@ -64,7 +78,7 @@ def score_source_reliability(citations):
         )
         scores.append(score)
 
-    return round(sum(scores) / len(scores), 2)
+    return round(sum(scores) / len(scores), 2) if scores else UNKNOWN_SOURCE_SCORE
 
 
 def score_evidence_quality(fact_check_result):
