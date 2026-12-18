@@ -78,3 +78,7 @@ GitHub Actions runs the tests and a Python compile check on pushes and pull requ
 - `main` — stable release branch; it should receive the integrated project only after integration tests pass.
 
 Teammate branches are kept untouched. Integration changes are made on `prachi` first.
+
+## Release status
+
+The integrated ArgueBot implementation is maintained on `main`. The `prachi` branch was used as the integration branch; the original `srush` and `ziyad` branches remain unchanged. The integrated CI suite currently reports 57 passing tests and a successful Python compile check.
