@@ -31,7 +31,7 @@ class EvidenceIngestion:
         social_media_domains = {
             "facebook.com", "instagram.com", "x.com",
             "twitter.com", "reddit.com", "tiktok.com",
-            "youtube.com"
+            "youtube.com", "linkedin.com"
         }
 
         if any(
@@ -64,6 +64,18 @@ class EvidenceIngestion:
             for item in academic_domains
         ):
             return "peer_reviewed"
+
+        known_blog_domains = {
+            "amberstudent.com", "skillwell.com", "upbeatgeek.com",
+            "hyperspace.mv", "bengordonpalmbeach.com",
+            "medium.com", "substack.com", "wordpress.com",
+            "blogspot.com",
+        }
+        if any(
+            domain == item or domain.endswith("." + item)
+            for item in known_blog_domains
+        ):
+            return "blog"
 
         if domain == "streetsolutionsuk.co.uk":
             return "blog"
@@ -152,7 +164,12 @@ class EvidenceIngestion:
 
         return text
 
-    def ingest_from_web(self, query: str, max_results: int = 5):
+    def ingest_from_web(
+        self,
+        query: str,
+        max_results: int = 5,
+        claim_id: str = None,
+    ):
         """Search, clean, classify, and store web evidence."""
 
         search_results = self.web_search.search_web(
@@ -179,7 +196,7 @@ class EvidenceIngestion:
             documents.append(text)
             ids.append(evidence_id)
 
-            metadatas.append({
+            metadata = {
                 "source": result.get("source", "unknown"),
                 "url": url,
                 "title": result.get("title", ""),
@@ -188,7 +205,10 @@ class EvidenceIngestion:
                     result.get("search_score") or 0.0
                 ),
                 "collection_method": "web_search"
-            })
+            }
+            if claim_id:
+                metadata["claim_id"] = claim_id
+            metadatas.append(metadata)
 
         if not documents:
             return 0

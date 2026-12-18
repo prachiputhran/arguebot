@@ -33,6 +33,23 @@ def _evidence_for_claim(state: DebateState, claim_id: str) -> list[dict[str, Any
     return found
 
 
+def _fallback_search_query(claim_text: str) -> str:
+    """Build a shorter keyword query when a full-sentence search finds nothing."""
+    import re
+
+    stop_words = {
+        "a", "an", "and", "are", "as", "at", "by", "for", "from",
+        "in", "into", "is", "it", "of", "on", "or", "that", "the",
+        "their", "this", "to", "was", "were", "with", "would",
+    }
+    tokens = re.findall(r"[A-Za-z0-9][A-Za-z0-9'-]*", claim_text)
+    keywords = [
+        token for token in tokens
+        if token.lower() not in stop_words and (len(token) > 2 or token.lower() == "ai")
+    ]
+    return " ".join(keywords[:10])
+
+
 def _evidence_retrieval_handler(state: DebateState):
     from agents.evidence_intelligence.evidence_ingestion import EvidenceIngestion
 
@@ -49,19 +66,44 @@ def _evidence_retrieval_handler(state: DebateState):
         if not claim_text:
             continue
         logger.info("Searching and retrieving evidence for claim %s.", claim_id)
-        ingestion.ingest_from_web(claim_text, max_results=5)
+        ingestion.ingest_from_web(
+            claim_text, max_results=5, claim_id=claim_id
+        )
         evidence = ingestion.retriever.retrieve_evidence(
             claim=claim_text, top_k=5, claim_id=claim_id
         )
+
+        # A full natural-language claim can be a poor web-search query.
+        # Retry once with its main content words, without mixing evidence
+        # collected for other claims in the persistent vector database.
+        fallback_query = _fallback_search_query(claim_text)
+        fallback_attempted = False
+        if not evidence and fallback_query and fallback_query.lower() != claim_text.lower():
+            fallback_attempted = True
+            logger.info(
+                "No evidence found for %s; retrying with a concise keyword query.",
+                claim_id,
+            )
+            ingestion.ingest_from_web(
+                fallback_query, max_results=5, claim_id=claim_id
+            )
+            evidence = ingestion.retriever.retrieve_evidence(
+                claim=fallback_query, top_k=5, claim_id=claim_id
+            )
+
         logger.info("Retrieved %d evidence item(s) for claim %s.", len(evidence), claim_id)
         outputs.append(AgentOutput(
             agent="evidence_retrieval",
             claim_id=claim_id,
             claim_ids=[claim_id],
             findings=[f"Retrieved {len(evidence)} evidence item(s)." if evidence
-                      else "No relevant evidence was retrieved for this claim."],
+                      else "No relevant evidence was retrieved after the original and fallback searches."],
             confidence=0.75 if evidence else 0.0,
             evidence=evidence,
+            metadata={
+                "search_attempts": 2 if fallback_attempted else 1,
+                "fallback_query_used": fallback_attempted,
+            },
         ))
     return outputs
 

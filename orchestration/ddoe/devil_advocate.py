@@ -14,9 +14,9 @@ from orchestration.ddoe.schemas import AgentOutput
 _ABSOLUTES = ("always", "never", "everyone", "nobody", "all", "none", "only", "guaranteed")
 _CAUSAL = (
     "causes", "cause", "leads to", "lead to", "results in", "result in",
-    "because", "therefore", "improves", "increases", "reduces", "prevents",
-    "ensures", "makes", "creates",
+    "because", "therefore", "prevents", "ensures",
 )
+_OUTCOME = ("improves", "increases", "reduces", "decreases", "raises", "lowers")
 _COMPARATIVES = ("better", "worse", "best", "worst", "more effective", "most effective", "superior")
 _PREDICTIVE = ("will", "going to", "inevitably", "certainly", "guarantees", "guarantee")
 
@@ -59,13 +59,21 @@ def analyze_claim(claim: dict[str, Any], state: dict[str, Any]) -> AgentOutput:
         )
         checks.append("absolute_scope")
 
-    causal_terms = [term for term in _CAUSAL if term in lowered]
+    causal_terms = _contains_phrase(claim_text, _CAUSAL)
     if causal_terms:
         findings.append(
-            "The claim makes a causal or outcome assertion (" + ", ".join(causal_terms) +
-            "); check whether the cited material establishes causation rather than association or a plausible mechanism."
+            "The claim explicitly uses causal wording (" + ", ".join(causal_terms) +
+            "); check whether the cited material establishes a causal relationship rather than association alone."
         )
         checks.append("causal_support")
+
+    outcome_terms = _contains_phrase(claim_text, _OUTCOME)
+    if outcome_terms:
+        findings.append(
+            "The claim asserts an outcome (" + ", ".join(outcome_terms) +
+            "); check that the outcome is defined and measured, and that the evidence covers the stated result."
+        )
+        checks.append("outcome_measurement")
 
     comparisons = _contains_phrase(claim_text, _COMPARATIVES)
     if comparisons:

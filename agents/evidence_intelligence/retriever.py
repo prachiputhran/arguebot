@@ -90,10 +90,16 @@ class EvidenceRetriever:
             claim
         ).tolist()
 
-        results = self.collection.query(
-            query_embeddings=[query_embedding],
-            n_results=min(top_k, collection_count)
-        )
+        query_args = {
+            "query_embeddings": [query_embedding],
+            "n_results": min(top_k, collection_count),
+        }
+        # Web-ingested evidence is tagged with its originating claim so older
+        # records from other debates cannot crowd out the current claim.
+        if claim_id:
+            query_args["where"] = {"claim_id": claim_id}
+
+        results = self.collection.query(**query_args)
 
         evidence = []
 
