@@ -182,6 +182,11 @@ with st.form("argument_form", clear_on_submit=False):
     )
     submitted = st.form_submit_button("ANALYSE ARGUMENT  →", use_container_width=True)
 
+if "last_result" not in st.session_state:
+    st.session_state.last_result = None
+if "last_argument" not in st.session_state:
+    st.session_state.last_argument = None
+
 if submitted:
     if not argument.strip():
         st.warning("Please enter an argument first.")
@@ -190,8 +195,31 @@ if submitted:
             with st.spinner("Analysing your argument · retrieving evidence · evaluating reasoning…"):
                 from orchestration.ddoe.graph import run_ddoe
                 result = run_ddoe(argument.strip())
-            st.divider()
-            render_result(result)
+            st.session_state.last_result = result
+            st.session_state.last_argument = argument.strip()
         except Exception as exc:
-            st.error("ArgueBot could not complete the analysis.")
-            st.exception(exc)
+            message = str(exc)
+            lowered = message.lower()
+            quota_exhausted = (
+                "resource_exhausted" in lowered
+                or "quota exceeded" in lowered
+                or "requests per day" in lowered
+                or "free_tier_requests" in lowered
+            )
+            st.divider()
+            if quota_exhausted:
+                st.error("Gemini's daily API quota has been reached. ArgueBot is running, but Gemini cannot accept more analysis requests until the quota resets or your Google AI Studio project has a higher quota.")
+                st.markdown(
+                    "Check your [Gemini API usage](https://aistudio.google.com/rate-limit) "
+                    "and [rate-limit documentation](https://ai.google.dev/gemini-api/docs/rate-limits)."
+                )
+                st.info("Your previous successful analysis, if any, is kept below. No API key or full traceback is displayed.")
+            else:
+                st.error("ArgueBot could not complete this analysis because a service or configuration error occurred.")
+                st.caption(f"Details: {type(exc).__name__}: {message[:500]}")
+
+if st.session_state.last_result is not None:
+    st.divider()
+    if st.session_state.last_argument:
+        st.caption(f"Last successful analysis · {st.session_state.last_argument}")
+    render_result(st.session_state.last_result)
