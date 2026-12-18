@@ -5,6 +5,7 @@ from google import genai
 
 from agents.argument_parser.prompts import build_parse_prompt
 from agents.argument_parser.schemas import ArgumentGraph
+from agents.gemini_utils import generate_content_with_retry
 
 
 def parse_argument(text: str) -> ArgumentGraph:
@@ -18,7 +19,8 @@ def parse_argument(text: str) -> ArgumentGraph:
         raise EnvironmentError("GEMINI_API_KEY is missing from the environment or .env")
 
     client = genai.Client(api_key=api_key)
-    response = client.models.generate_content(
+    response = generate_content_with_retry(
+        client,
         model="gemini-3.5-flash",
         contents=build_parse_prompt(text),
         config={"response_mime_type": "application/json"},
