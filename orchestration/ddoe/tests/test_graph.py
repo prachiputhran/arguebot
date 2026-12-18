@@ -16,7 +16,7 @@ def test_graph_runs_parser_agents_and_judge():
     assert result["final_output"]["status"] == "completed"
 
 def test_missing_handlers_are_reported_not_faked_as_success():
-    result = run_ddoe("Chocolate is delicious.", parser_fn=fake_parser)
+    result = run_ddoe("Chocolate is delicious.", parser_fn=fake_parser, agent_registry={})
     assert result["agent_results"]["devil_advocate"][0]["status"] == "not_configured"
     assert result["agent_results"]["debate_judge"][0]["status"] == "not_configured"
     assert result["final_output"]["status"] == "pending"
