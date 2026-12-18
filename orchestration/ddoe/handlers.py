@@ -50,6 +50,12 @@ def _fallback_search_query(claim_text: str) -> str:
     return " ".join(keywords[:10])
 
 
+def _research_search_query(claim_text: str) -> str:
+    """Build a research-oriented query as a final retrieval fallback."""
+    keywords = _fallback_search_query(claim_text)
+    return f"{keywords} research study evidence".strip() if keywords else ""
+
+
 def _evidence_retrieval_handler(state: DebateState):
     from agents.evidence_intelligence.evidence_ingestion import EvidenceIngestion
 
@@ -91,6 +97,21 @@ def _evidence_retrieval_handler(state: DebateState):
                 claim=fallback_query, top_k=5, claim_id=claim_id
             )
 
+        research_query = _research_search_query(claim_text)
+        research_fallback_attempted = False
+        if not evidence and research_query and research_query.lower() != fallback_query.lower():
+            research_fallback_attempted = True
+            logger.info(
+                "No evidence found for %s after keyword search; retrying with a research-focused query.",
+                claim_id,
+            )
+            ingestion.ingest_from_web(
+                research_query, max_results=5, claim_id=claim_id
+            )
+            evidence = ingestion.retriever.retrieve_evidence(
+                claim=research_query, top_k=5, claim_id=claim_id
+            )
+
         logger.info("Retrieved %d evidence item(s) for claim %s.", len(evidence), claim_id)
         outputs.append(AgentOutput(
             agent="evidence_retrieval",
@@ -101,8 +122,9 @@ def _evidence_retrieval_handler(state: DebateState):
             confidence=0.75 if evidence else 0.0,
             evidence=evidence,
             metadata={
-                "search_attempts": 2 if fallback_attempted else 1,
+                "search_attempts": 1 + int(fallback_attempted) + int(research_fallback_attempted),
                 "fallback_query_used": fallback_attempted,
+                "research_fallback_query_used": research_fallback_attempted,
             },
         ))
     return outputs
