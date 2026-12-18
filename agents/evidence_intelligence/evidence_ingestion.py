@@ -152,7 +152,12 @@ class EvidenceIngestion:
 
         return text
 
-    def ingest_from_web(self, query: str, max_results: int = 5):
+    def ingest_from_web(
+        self,
+        query: str,
+        max_results: int = 5,
+        claim_id: str = None,
+    ):
         """Search, clean, classify, and store web evidence."""
 
         search_results = self.web_search.search_web(
@@ -179,7 +184,7 @@ class EvidenceIngestion:
             documents.append(text)
             ids.append(evidence_id)
 
-            metadatas.append({
+            metadata = {
                 "source": result.get("source", "unknown"),
                 "url": url,
                 "title": result.get("title", ""),
@@ -188,7 +193,10 @@ class EvidenceIngestion:
                     result.get("search_score") or 0.0
                 ),
                 "collection_method": "web_search"
-            })
+            }
+            if claim_id:
+                metadata["claim_id"] = claim_id
+            metadatas.append(metadata)
 
         if not documents:
             return 0
