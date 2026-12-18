@@ -171,14 +171,23 @@ def generate_final_output(
         logical_findings = _as_list(
             _get_value(output, "findings", [])
         )
-        fallacies.extend(
-            finding for finding in logical_findings
-            if isinstance(finding, str) and "fallacy" in finding.lower()
+        reasoning_risks = (
+            "the claim uses absolute",
+            "a conclusion indicator appears",
+            "the claim makes a causal",
+            "no explicit premise",
         )
-        weaknesses.extend(
-            finding for finding in logical_findings
-            if isinstance(finding, str) and "fallacy" not in finding.lower()
-        )
+        for finding in logical_findings:
+            if not isinstance(finding, str):
+                continue
+            lowered_finding = finding.lower()
+            if any(marker in lowered_finding for marker in reasoning_risks):
+                weaknesses.append(finding)
+            else:
+                # The logical-analysis agent emits named fallacies such as
+                # "False cause" and "Ad hominem" without always using the
+                # word "fallacy" in the finding itself.
+                fallacies.append(finding)
         weaknesses.extend(
             _as_list(_get_value(output, "issues", []))
         )
