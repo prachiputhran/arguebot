@@ -221,8 +221,13 @@ def generate_final_output(
     citations = _build_citations(relevant_outputs)
 
     # Report source availability only when identifiable source details exist.
-    if citations:
-        strengths.append("Relevant supporting sources found")
+    if citations and any(
+        _get_value(output, "verdict") == "VERIFIED"
+        for output in fact_checker_outputs
+    ):
+        strengths.append("The Fact Checker found evidence supporting the claim.")
+    elif citations:
+        strengths.append("Relevant sources were retrieved; their support is not established by citation availability alone.")
 
     # Suggest identifiable sources if no usable citations are available.
     if not citations:
