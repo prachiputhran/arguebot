@@ -83,15 +83,28 @@ def as_dict(value: Any) -> dict:
 
 
 def render_result(result: dict) -> None:
+    """Render a structured debate report: problem, PRO/CON, analysis, result."""
     final = as_dict(result.get("final_output"))
     graph = as_dict(result.get("argument_graph"))
-    claims = graph.get("claims", [])
-    claim_names = {
-        str(c.get("id")): c.get("text", "Claim")
-        for c in claims if isinstance(c, dict)
-    }
+    claims = [as_dict(item) for item in graph.get("claims", [])]
+    premises = [as_dict(item) for item in graph.get("premises", [])]
+    agents = as_dict(result.get("agent_results"))
 
-    st.markdown('<div class="result-heading">Analysis output</div>', unsafe_allow_html=True)
+    def agent_items(name: str) -> list[dict]:
+        raw = agents.get(name, [])
+        if not isinstance(raw, list):
+            raw = [raw]
+        return [as_dict(item) for item in raw]
+
+    st.markdown('<div class="result-heading">Structured debate report</div>', unsafe_allow_html=True)
+
+    # 01 — Problem statement
+    st.markdown("## 1. Problem Statement")
+    problem = graph.get("original_text") or st.session_state.get("last_argument") or "Debate topic"
+    st.markdown(f"**{problem}**")
+    if graph.get("conclusion"):
+        st.write("**Central question / conclusion:**", graph["conclusion"])
+
     status = final.get("status", "unknown")
     if status == "completed":
         st.success("ARGUMENT ANALYSIS COMPLETE")
@@ -100,23 +113,112 @@ def render_result(result: dict) -> None:
     else:
         st.info(final.get("message", f"Analysis status: {status}"))
 
-    if final.get("message"):
-        st.write(final["message"])
+    # Build the opposing columns from actual parsed premises and the Devil's Advocate.
+    st.markdown("## 2. PRO vs CON")
+    pro_points: list[str] = []
+    con_points: list[str] = []
+    for premise in premises:
+        point = str(premise.get("text", "")).strip()
+        if point and point not in pro_points:
+            pro_points.append(point)
+    for claim in claims:
+        point = str(claim.get("text", "")).strip()
+        if point and point not in pro_points:
+            pro_points.append(point)
 
+    for item in agent_items("devil_advocate"):
+        for finding in item.get("findings", []):
+            point = str(finding).strip()
+            if point and point not in con_points:
+                con_points.append(point)
+        for issue in item.get("issues", []):
+            point = str(issue).strip()
+            if point and point not in con_points:
+                con_points.append(point)
+
+    pro_col, con_col = st.columns(2, gap="large")
+    with pro_col:
+        st.markdown("### 🟢 PRO")
+        st.caption("Supporting points found in the parsed argument")
+        if pro_points:
+            for point in pro_points:
+                st.markdown(f"- {point}")
+        else:
+            st.info("No explicit supporting premises were extracted.")
+    with con_col:
+        st.markdown("### 🔴 CON")
+        st.caption("Challenges and gaps identified by the Devil's Advocate")
+        if con_points:
+            for point in con_points:
+                st.markdown(f"- {point}")
+        else:
+            st.info("No specific counterpoints were generated. This does not prove the PRO case.")
+
+    # 03 — Evidence and reasoning analysis
+    st.markdown("## 3. Evidence & Reasoning Analysis")
+    for section_name, label in (
+        ("fact_checker", "Fact-checking"),
+        ("evidence_retrieval", "Retrieved evidence"),
+        ("logical_analysis", "Logical analysis"),
+        ("bias_detection", "Bias and wording checks"),
+    ):
+        items = agent_items(section_name)
+        if not items:
+            continue
+        with st.expander(label, expanded=(section_name == "fact_checker")):
+            for item in items:
+                claim_id = item.get("claim_id")
+                claim_label = next(
+                    (str(c.get("text")) for c in claims if str(c.get("id")) == str(claim_id)),
+                    None,
+                )
+                if claim_label:
+                    st.markdown(f"**{claim_label}**")
+                for finding in item.get("findings", []):
+                    st.write(f"• {finding}")
+                for issue in item.get("issues", []):
+                    st.warning(issue)
+                for evidence in item.get("evidence", []):
+                    evidence = as_dict(evidence)
+                    title = evidence.get("title") or evidence.get("source_name") or "Evidence source"
+                    st.write(f"**{title}**")
+                    if evidence.get("evidence_text"):
+                        st.caption(evidence["evidence_text"])
+                    if evidence.get("url"):
+                        st.markdown(f"[View source]({evidence['url']})")
+
+    assumptions = graph.get("assumptions", [])
+    if assumptions:
+        with st.expander("Parsed assumptions and evidence still required"):
+            st.markdown("**Assumptions**")
+            for item in assumptions:
+                st.write(f"• {item}")
+            required = graph.get("evidence_required", [])
+            if required:
+                st.markdown("**Evidence required**")
+                for item in required:
+                    st.write(f"• {item}")
+
+    # 04 — Final result, based on the Judge's claim assessments.
+    st.markdown("## 4. Final Result")
     assessments = final.get("claim_assessments", [])
     if assessments:
-        st.markdown("### Claim assessments")
-        for i, item in enumerate(assessments, 1):
-            item = as_dict(item)
-            cid = str(item.get("claim_id", ""))
-            claim = claim_names.get(cid, f"Claim {i}")
-            verdict = item.get("verdict") or item.get("overall_verdict") or "Assessment"
-            with st.expander(f"{claim}  ·  {verdict}", expanded=True):
-                confidence = item.get("confidence_score", item.get("confidence"))
+        for index, raw_item in enumerate(assessments, 1):
+            item = as_dict(raw_item)
+            claim_id = str(item.get("claim_id", ""))
+            claim_text = next(
+                (str(c.get("text")) for c in claims if str(c.get("id")) == claim_id),
+                f"Claim {index}",
+            )
+            verdict = item.get("verdict") or item.get("overall_verdict") or "Assessment pending"
+            confidence = item.get("confidence_score", item.get("confidence"))
+            with st.container(border=True):
+                st.markdown(f"**{claim_text}**")
+                st.markdown(f"**Judge's verdict: {verdict}**")
                 if confidence is not None:
                     try:
-                        n = float(confidence)
-                        st.metric("Confidence", f"{n:.0%}" if 0 <= n <= 1 else str(confidence))
+                        score = float(confidence)
+                        st.metric("Confidence", f"{score:.0%}" if 0 <= score <= 1 else str(confidence))
                     except (TypeError, ValueError):
                         st.metric("Confidence", str(confidence))
                 explanation = item.get("verdict_explanation") or item.get("explanation")
@@ -124,40 +226,14 @@ def render_result(result: dict) -> None:
                     st.write(explanation)
                 reliability = item.get("reliability")
                 if reliability:
-                    st.markdown("**Source and evidence reliability**")
+                    st.caption("Reliability assessment")
                     st.json(reliability)
-                other = {
-                    k: v for k, v in item.items()
-                    if k not in {"claim_id", "verdict", "overall_verdict", "confidence",
-                                 "confidence_score", "explanation", "verdict_explanation",
-                                 "reliability"}
-                }
-                if other:
-                    st.json(other)
     else:
-        st.info("The workflow returned no final claim assessments. See agent diagnostics below.")
+        st.warning("The Judge did not return completed claim assessments. Treat the result as inconclusive.")
+    if final.get("message"):
+        st.caption(final["message"])
 
-    agents = as_dict(result.get("agent_results"))
-    if agents:
-        with st.expander("Agent findings and evidence"):
-            for name, outputs in agents.items():
-                st.markdown(f"**{name.replace('_', ' ').title()}**")
-                if not isinstance(outputs, list):
-                    outputs = [outputs]
-                for output in outputs:
-                    output = as_dict(output)
-                    for finding in output.get("findings", []):
-                        st.write(f"• {finding}")
-                    for issue in output.get("issues", []):
-                        st.warning(issue)
-                    for evidence in output.get("evidence", []):
-                        evidence = as_dict(evidence)
-                        st.write(evidence.get("title") or evidence.get("source_name") or "Evidence source")
-                        if evidence.get("evidence_text"):
-                            st.caption(evidence["evidence_text"])
-                        if evidence.get("url"):
-                            st.markdown(f"[View source]({evidence['url']})")
-    with st.expander("Technical details"):
+    with st.expander("Technical details (raw DDOE output)"):
         st.json(result)
 
 
