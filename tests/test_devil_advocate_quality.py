@@ -100,3 +100,59 @@ def test_consensus_confidence_ignores_non_verdict_agents():
     assert result.overall_verdict == "VERIFIED"
     assert result.consensus_confidence == 0.8
     assert result.contributing_agents == ["fact_checker"]
+
+
+def test_explainability_includes_bias_and_retrieval_findings_without_false_fallacies():
+    from intelligence.ace.schemas import ConsensusResult
+    from intelligence.explainability.generator import generate_final_output
+    from intelligence.rre.schemas import ReliabilityScore
+
+    result = generate_final_output(
+        claim_id="claim_1",
+        consensus=ConsensusResult(
+            claim_id="claim_1",
+            overall_verdict="UNSUPPORTED",
+            consensus_confidence=0.0,
+            contributing_agents=[],
+        ),
+        reliability=ReliabilityScore(
+            claim_id="claim_1",
+            source_reliability=0.3,
+            evidence_quality=0.5,
+            logical_reliability=0.85,
+            consistency_score=0.7,
+            overall_reliability=0.55,
+        ),
+        agent_outputs={
+            "logical_analysis": [{
+                "agent": "logical_analysis",
+                "status": "completed",
+                "claim_id": "claim_1",
+                "findings": ["The claim uses absolute wording; check for counterexamples."],
+            }],
+            "bias_detection": [{
+                "agent": "bias_detection",
+                "status": "completed",
+                "claim_id": "claim_1",
+                "findings": ["Potentially loaded wording: obviously."],
+            }],
+            "evidence_retrieval": [{
+                "agent": "evidence_retrieval",
+                "status": "completed",
+                "claim_id": "claim_1",
+                "findings": ["No relevant evidence was retrieved for this claim."],
+                "evidence": [],
+            }],
+            "devil_advocate": [{
+                "agent": "devil_advocate",
+                "status": "completed",
+                "claim_id": "claim_1",
+                "findings": ["No explicit premise is linked to this claim."],
+            }],
+        },
+    )
+
+    assert result.detected_fallacies == []
+    assert any("Bias review:" in item for item in result.weaknesses)
+    assert any("Evidence retrieval:" in item for item in result.weaknesses)
+    assert any("No explicit premise" in item for item in result.weaknesses)
