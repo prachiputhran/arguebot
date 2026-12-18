@@ -25,9 +25,14 @@ def _load_evidence_components(monkeypatch):
     return EvidenceRetriever, EvidenceIngestion
 
 
+class FakeEmbedding:
+    def tolist(self):
+        return [0.1, 0.2]
+
+
 class FakeEmbeddingModel:
     def encode(self, _text):
-        return [0.1, 0.2]
+        return FakeEmbedding()
 
 
 class FakeCollection:
