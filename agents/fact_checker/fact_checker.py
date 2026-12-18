@@ -16,14 +16,13 @@ from orchestration.ddoe.schemas import (
 )
 
 
-load_dotenv()
-
-api_key = os.getenv("GEMINI_API_KEY")
-
-if not api_key:
-    raise EnvironmentError("GEMINI_API_KEY is missing from .env")
-
-client = genai.Client(api_key=api_key)
+def _get_client():
+    """Create the Gemini client only when a fact-check request is made."""
+    load_dotenv()
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise EnvironmentError("GEMINI_API_KEY is missing from the environment or .env")
+    return genai.Client(api_key=api_key)
 
 
 def check_claim(data: FactCheckInput) -> FactCheckResult:
@@ -105,7 +104,7 @@ Allowed verdicts:
 - Insufficient Evidence
 """
 
-    response = client.models.generate_content(
+    response = _get_client().models.generate_content(
         model="gemini-3.5-flash",
         contents=prompt,
         config={
