@@ -77,7 +77,9 @@ def _evidence_retrieval_handler(state: DebateState):
         # Retry once with its main content words, without mixing evidence
         # collected for other claims in the persistent vector database.
         fallback_query = _fallback_search_query(claim_text)
+        fallback_attempted = False
         if not evidence and fallback_query and fallback_query.lower() != claim_text.lower():
+            fallback_attempted = True
             logger.info(
                 "No evidence found for %s; retrying with a concise keyword query.",
                 claim_id,
@@ -99,8 +101,8 @@ def _evidence_retrieval_handler(state: DebateState):
             confidence=0.75 if evidence else 0.0,
             evidence=evidence,
             metadata={
-                "search_attempts": 2 if not evidence else 1,
-                "fallback_query_used": bool(not evidence and fallback_query),
+                "search_attempts": 2 if fallback_attempted else 1,
+                "fallback_query_used": fallback_attempted,
             },
         ))
     return outputs
