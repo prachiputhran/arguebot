@@ -334,8 +334,9 @@ def generate_final_output(
     score_explanation.extend([
         f"Argument score: {argument_score}/100, based on consensus confidence and overall reliability.",
         f"Evidence quality: {evidence_score}/100, based on the available fact-check assessment.",
+        f"Source reliability: {round(reliability.source_reliability * 100)}/100, based on publisher/source classifications; this measures source trust, not whether a passage directly proves the claim.",
         f"Logical consistency: {logical_score}/100, based on detected logical findings.",
-        f"Overall reliability: {reliability_score}/100, based on source, evidence, logic, and consistency scores.",
+        f"Overall reliability: {reliability_score}/100, calculated as 30% source reliability + 30% evidence quality + 25% logical reliability + 15% agent consistency.",
     ])
 
     # Preserve ACE conflict descriptions.
