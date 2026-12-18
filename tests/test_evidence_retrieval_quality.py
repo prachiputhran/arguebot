@@ -1,8 +1,28 @@
-from agents.evidence_intelligence.retriever import EvidenceRetriever
-from agents.evidence_intelligence.evidence_ingestion import EvidenceIngestion
+import sys
+import types
+
 from intelligence.rre.reliability import score_source_reliability
 from orchestration.ddoe.devil_advocate import analyze_claim
 from orchestration.ddoe.handlers import _fallback_search_query
+
+
+def _load_evidence_components(monkeypatch):
+    """Import evidence modules with optional heavyweight services stubbed."""
+    chromadb = types.ModuleType("chromadb")
+    chromadb.PersistentClient = lambda **_kwargs: None
+    sentence_transformers = types.ModuleType("sentence_transformers")
+    sentence_transformers.SentenceTransformer = lambda *_args, **_kwargs: None
+    tavily = types.ModuleType("tavily")
+    tavily.TavilyClient = lambda *_args, **_kwargs: None
+
+    monkeypatch.setitem(sys.modules, "chromadb", chromadb)
+    monkeypatch.setitem(sys.modules, "sentence_transformers", sentence_transformers)
+    monkeypatch.setitem(sys.modules, "tavily", tavily)
+
+    from agents.evidence_intelligence.retriever import EvidenceRetriever
+    from agents.evidence_intelligence.evidence_ingestion import EvidenceIngestion
+
+    return EvidenceRetriever, EvidenceIngestion
 
 
 class FakeEmbeddingModel:
@@ -27,7 +47,8 @@ class FakeCollection:
         }
 
 
-def test_retrieval_filters_persistent_database_by_claim_id():
+def test_retrieval_filters_persistent_database_by_claim_id(monkeypatch):
+    EvidenceRetriever, _ = _load_evidence_components(monkeypatch)
     retriever = EvidenceRetriever.__new__(EvidenceRetriever)
     retriever.collection = FakeCollection()
     retriever.embedding_model = FakeEmbeddingModel()
@@ -43,6 +64,7 @@ def test_retrieval_filters_persistent_database_by_claim_id():
 
 
 def test_ingestion_tags_documents_with_claim_id(monkeypatch):
+    _, EvidenceIngestion = _load_evidence_components(monkeypatch)
     ingestion = EvidenceIngestion.__new__(EvidenceIngestion)
 
     class FakeSearch:
@@ -114,7 +136,8 @@ def test_source_quality_deduplicates_multiple_pages_from_one_publisher():
     assert score_source_reliability(citations) == 0.60
 
 
-def test_linkedin_is_classified_as_social_media():
+def test_linkedin_is_classified_as_social_media(monkeypatch):
+    _, EvidenceIngestion = _load_evidence_components(monkeypatch)
     ingestion = EvidenceIngestion.__new__(EvidenceIngestion)
 
     assert ingestion.classify_source("https://www.linkedin.com/posts/example") == "social_media"
