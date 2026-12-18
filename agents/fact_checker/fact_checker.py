@@ -1,10 +1,10 @@
-
 import os
 import json
 
 from dotenv import load_dotenv
 from google import genai
 
+from agents.gemini_utils import generate_content_with_retry
 from agents.fact_checker.schemas import (
     FactCheckInput,
     FactCheckResult
@@ -104,12 +104,11 @@ Allowed verdicts:
 - Insufficient Evidence
 """
 
-    response = _get_client().models.generate_content(
+    response = generate_content_with_retry(
+        _get_client(),
         model="gemini-3.5-flash",
         contents=prompt,
-        config={
-            "response_mime_type": "application/json"
-        }
+        config={"response_mime_type": "application/json"},
     )
 
     try:
