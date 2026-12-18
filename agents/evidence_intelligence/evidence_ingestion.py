@@ -31,7 +31,7 @@ class EvidenceIngestion:
         social_media_domains = {
             "facebook.com", "instagram.com", "x.com",
             "twitter.com", "reddit.com", "tiktok.com",
-            "youtube.com"
+            "youtube.com", "linkedin.com"
         }
 
         if any(
@@ -64,6 +64,18 @@ class EvidenceIngestion:
             for item in academic_domains
         ):
             return "peer_reviewed"
+
+        known_blog_domains = {
+            "amberstudent.com", "skillwell.com", "upbeatgeek.com",
+            "hyperspace.mv", "bengordonpalmbeach.com",
+            "medium.com", "substack.com", "wordpress.com",
+            "blogspot.com",
+        }
+        if any(
+            domain == item or domain.endswith("." + item)
+            for item in known_blog_domains
+        ):
+            return "blog"
 
         if domain == "streetsolutionsuk.co.uk":
             return "blog"
