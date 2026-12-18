@@ -53,6 +53,21 @@ echo "Your argument text" | python main.py
 
 The application prints a JSON result containing the parsed argument, complexity and agent-selection details, per-agent outputs, and per-claim final assessments.
 
+## Local interactive web app
+
+ArgueBot includes a local Streamlit chat interface. It runs on your computer and calls
+the same DDOE backend as the command-line application.
+
+```bash
+python -m pip install -r requirements.txt
+streamlit run app.py
+```
+
+Then open the local URL printed in the terminal (normally
+`http://localhost:8501`). Enter an argument in the chat box to run the complete
+DDOE analysis. Keep the terminal open while using the app; press Ctrl+C there to stop it.
+The existing `.env` file must contain the Gemini and Tavily API keys described above.
+
 ## Tests
 
 Run the full automated test suite:
