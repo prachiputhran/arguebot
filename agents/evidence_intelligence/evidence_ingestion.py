@@ -56,7 +56,9 @@ class EvidenceIngestion:
             "journals.plos.org", "frontiersin.org",
             "springer.com", "sciencedirect.com",
             "wiley.com", "oup.com", "sagepub.com",
-            "tandfonline.com"
+            "tandfonline.com", "mdpi.com", "nature.com",
+            "jamanetwork.com", "bmj.com", "nejm.org",
+            "academic.oup.com", "ieee.org", "acm.org"
         }
 
         if any(
@@ -164,6 +166,70 @@ class EvidenceIngestion:
 
         return text
 
+    def extract_publication_year(self, text: str):
+        """Extract an explicit publication year near the article metadata."""
+        if not text:
+            return None
+
+        metadata_text = text[:4000]
+        match = re.search(
+            r"(?:published(?:\s+online)?|publication date|date published|"
+            r"published on|publication year)[^0-9]{0,50}(20[0-2][0-9])",
+            metadata_text,
+            flags=re.IGNORECASE,
+        )
+        if not match:
+            match = re.search(r"\b(20[0-2][0-9])\b", text[:900])
+        return int(match.group(1)) if match else None
+
+    def extract_relevant_passages(
+        self,
+        claim: str,
+        text: str,
+        max_chars: int = 1800,
+    ) -> str:
+        """Select a small set of sentences that overlap with the claim."""
+        sentences = [
+            sentence.strip()
+            for sentence in re.split(r"(?<=[.!?])\s+", text)
+            if len(sentence.strip()) >= 35
+        ]
+        if not sentences:
+            return text[:max_chars]
+
+        stop_words = {
+            "the", "and", "for", "with", "that", "this", "from", "into",
+            "are", "was", "were", "can", "could", "would", "should",
+            "has", "have", "had", "based", "using", "their", "there",
+            "about", "than", "then", "also", "such", "these", "those",
+        }
+        terms = {
+            token.lower()
+            for token in re.findall(r"[A-Za-z0-9][A-Za-z0-9'-]*", claim)
+            if len(token) > 2 and token.lower() not in stop_words
+        }
+        if not terms:
+            return text[:max_chars]
+
+        ranked = []
+        for index, sentence in enumerate(sentences):
+            words = {
+                token.lower()
+                for token in re.findall(r"[A-Za-z0-9][A-Za-z0-9'-]*", sentence)
+            }
+            overlap = len(terms.intersection(words))
+            if overlap:
+                ranked.append((overlap, index, sentence))
+
+        if not ranked:
+            return " ".join(sentences[:5])[:max_chars]
+
+        # Select strongest sentences, then restore their original article order.
+        selected = sorted(ranked, key=lambda item: (-item[0], item[1]))[:6]
+        selected.sort(key=lambda item: item[1])
+        passage = " ".join(item[2] for item in selected)
+        return passage[:max_chars].rsplit(" ", 1)[0] if len(passage) > max_chars else passage
+
     def ingest_from_web(
         self,
         query: str,
@@ -183,7 +249,8 @@ class EvidenceIngestion:
 
         for result in search_results:
 
-            text = self.clean_text(result.get("text", ""))
+            raw_text = result.get("text", "")
+            text = self.clean_text(raw_text)
             url = result.get("url", "")
 
             if len(text) < 100 or not url:
@@ -193,7 +260,11 @@ class EvidenceIngestion:
                 url.encode("utf-8")
             ).hexdigest()[:16]
 
-            documents.append(text)
+            relevant_text = self.extract_relevant_passages(query, text)
+            if len(relevant_text) < 80:
+                relevant_text = text[:1800]
+
+            documents.append(relevant_text)
             ids.append(evidence_id)
 
             metadata = {
@@ -201,6 +272,7 @@ class EvidenceIngestion:
                 "url": url,
                 "title": result.get("title", ""),
                 "source_type": self.classify_source(url),
+                "publication_year": self.extract_publication_year(raw_text),
                 "search_score": float(
                     result.get("search_score") or 0.0
                 ),
