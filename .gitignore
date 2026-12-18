@@ -7,3 +7,5 @@ venv/
 .vscode/
 .idea/
 *.log
+# Local vector database and downloaded artifacts
+data/
