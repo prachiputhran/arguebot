@@ -1,210 +1,197 @@
-"""Local interactive Streamlit interface for ArgueBot.
+"""Minimal futuristic localhost UI for the existing ArgueBot DDOE backend.
 
-Run with: streamlit run app.py
+Start with: streamlit run app.py
 """
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import streamlit as st
 
 
 st.set_page_config(
-    page_title="ArgueBot | Debate Intelligence",
+    page_title="ARGUEBOT",
     page_icon="⚖️",
-    layout="wide",
-    initial_sidebar_state="expanded",
+    layout="centered",
+    initial_sidebar_state="collapsed",
 )
 
 st.markdown(
     """
     <style>
-    .block-container {max-width: 1180px; padding-top: 2.2rem; padding-bottom: 3rem;}
-    [data-testid="stChatMessage"] {border: 1px solid rgba(128,128,128,.18); border-radius: 14px; padding: 1rem;}
-    .hero {padding: 1.35rem 1.5rem; border: 1px solid rgba(128,128,128,.22);
-           border-radius: 18px; margin-bottom: 1.2rem;
-           background: linear-gradient(120deg, rgba(50,100,180,.12), rgba(30,160,130,.08));}
-    .muted {color: #888; font-size: .92rem;}
+    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+    :root { color-scheme: dark; }
+    html, body, [data-testid="stAppViewContainer"] {
+        background:
+          radial-gradient(ellipse at 50% 0%, rgba(32, 102, 154, .22), transparent 48%),
+          radial-gradient(ellipse at 8% 42%, rgba(94, 48, 150, .12), transparent 34%),
+          #070b13;
+        color: #e9f2ff;
+        font-family: 'Space Grotesk', sans-serif;
+    }
+    [data-testid="stHeader"], [data-testid="stToolbar"], footer { visibility: hidden; }
+    .block-container { max-width: 900px; padding: 5.5rem 1.4rem 4rem; }
+    .brand { text-align:center; margin-bottom: 2.7rem; }
+    .brand-mark {
+        display:inline-flex; align-items:center; justify-content:center;
+        width:58px; height:58px; border-radius:18px; margin-bottom:1.1rem;
+        border:1px solid rgba(92,205,255,.42);
+        background:linear-gradient(145deg,rgba(25,160,210,.22),rgba(100,72,190,.2));
+        box-shadow:0 0 42px rgba(34,177,231,.17), inset 0 0 22px rgba(83,177,255,.08);
+        font-size:27px;
+    }
+    .brand h1 {
+        font-size: clamp(2.5rem, 7vw, 4.2rem); font-weight:700;
+        letter-spacing:.19em; margin:0; color:#f4f8ff;
+        text-shadow:0 0 30px rgba(65,183,255,.22);
+    }
+    .brand p { color:#8fa8c5; font-size:.96rem; letter-spacing:.055em; margin-top:.8rem; }
+    .eyebrow {
+        color:#58cfff; font:500 .72rem 'DM Mono',monospace;
+        letter-spacing:.19em; text-transform:uppercase; margin-bottom:.7rem;
+    }
+    [data-testid="stTextArea"] textarea {
+        background:rgba(12,22,38,.88)!important; color:#edf6ff!important;
+        border:1px solid rgba(92,170,220,.32)!important; border-radius:16px!important;
+        padding:1.1rem!important; font-size:1.05rem!important; line-height:1.6!important;
+        box-shadow:inset 0 0 28px rgba(39,113,166,.07);
+    }
+    [data-testid="stTextArea"] textarea:focus {
+        border-color:#42c9ff!important; box-shadow:0 0 0 1px #42c9ff,0 0 28px rgba(42,183,255,.12)!important;
+    }
+    .stButton button {
+        width:100%; border:1px solid rgba(78,205,255,.65)!important; border-radius:13px!important;
+        background:linear-gradient(100deg,#087cae,#5140a5)!important;
+        color:white!important; font-weight:700!important; letter-spacing:.12em!important;
+        min-height:3.2rem; box-shadow:0 8px 32px rgba(24,129,194,.2);
+        transition:all .2s ease;
+    }
+    .stButton button:hover { border-color:#a0edff!important; box-shadow:0 0 28px rgba(45,194,255,.3); transform:translateY(-1px); }
+    [data-testid="stAlert"] { border-radius:13px; }
+    .result-heading { color:#66d7ff; font:500 .75rem 'DM Mono',monospace; letter-spacing:.16em; text-transform:uppercase; }
+    div[data-testid="stExpander"] { border:1px solid rgba(92,170,220,.2); border-radius:12px; background:rgba(11,20,34,.72); }
+    .stMarkdown, .stMetric { color:#e9f2ff; }
+    hr { border-color:rgba(105,159,199,.18); }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-if "messages" not in st.session_state:
-    st.session_state.messages = []
 
-
-def _as_dict(value: Any) -> dict:
+def as_dict(value: Any) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def _render_analysis(result: dict) -> None:
-    """Render the actual DDOE result without hiding its raw structured output."""
-    final = _as_dict(result.get("final_output"))
-    graph = _as_dict(result.get("argument_graph"))
+def render_result(result: dict) -> None:
+    final = as_dict(result.get("final_output"))
+    graph = as_dict(result.get("argument_graph"))
     claims = graph.get("claims", [])
-    claim_text = {
-        str(item.get("id")): item.get("text", "Claim")
-        for item in claims if isinstance(item, dict)
+    claim_names = {
+        str(c.get("id")): c.get("text", "Claim")
+        for c in claims if isinstance(c, dict)
     }
 
+    st.markdown('<div class="result-heading">Analysis output</div>', unsafe_allow_html=True)
     status = final.get("status", "unknown")
     if status == "completed":
-        st.success("Analysis completed")
+        st.success("ARGUMENT ANALYSIS COMPLETE")
+    elif status == "pending":
+        st.warning(final.get("message", "Analysis ran, but the final judge assessment is incomplete."))
     else:
-        st.warning(final.get("message", f"Analysis status: {status}"))
+        st.info(final.get("message", f"Analysis status: {status}"))
 
-    st.markdown("#### Overall analysis")
-    st.write(final.get("message", "ArgueBot returned an analysis."))
-    complexity = _as_dict(result.get("complexity"))
-    if complexity:
-        left, middle, right = st.columns(3)
-        left.metric("Claims identified", len(claims))
-        middle.metric("Complexity score", f"{complexity.get('score', 0):.2f}")
-        right.metric("Specialist agents", len(result.get("required_agents", [])))
+    if final.get("message"):
+        st.write(final["message"])
 
     assessments = final.get("claim_assessments", [])
     if assessments:
-        st.markdown("#### Claim-by-claim verdicts")
-        for index, assessment in enumerate(assessments, start=1):
-            assessment = _as_dict(assessment)
-            claim_id = str(assessment.get("claim_id", ""))
-            title = claim_text.get(claim_id, f"Claim {index}")
-            verdict = assessment.get("verdict") or assessment.get("overall_verdict") or "Assessment"
-            with st.expander(f"{index}. {title} — {verdict}", expanded=True):
-                c1, c2 = st.columns(2)
-                confidence = assessment.get("confidence", assessment.get("confidence_score"))
-                reliability = _as_dict(assessment.get("reliability"))
+        st.markdown("### Claim assessments")
+        for i, item in enumerate(assessments, 1):
+            item = as_dict(item)
+            cid = str(item.get("claim_id", ""))
+            claim = claim_names.get(cid, f"Claim {i}")
+            verdict = item.get("verdict") or item.get("overall_verdict") or "Assessment"
+            with st.expander(f"{claim}  ·  {verdict}", expanded=True):
+                confidence = item.get("confidence_score", item.get("confidence"))
                 if confidence is not None:
-                    c1.metric("Confidence", f"{float(confidence):.0%}" if float(confidence) <= 1 else str(confidence))
-                overall = reliability.get("overall_reliability", reliability.get("overall_score"))
-                if overall is not None:
-                    c2.metric("Overall reliability", f"{float(overall):.0%}" if float(overall) <= 1 else str(overall))
-                explanation = assessment.get("explanation") or assessment.get("verdict_explanation")
+                    try:
+                        n = float(confidence)
+                        st.metric("Confidence", f"{n:.0%}" if 0 <= n <= 1 else str(confidence))
+                    except (TypeError, ValueError):
+                        st.metric("Confidence", str(confidence))
+                explanation = item.get("verdict_explanation") or item.get("explanation")
                 if explanation:
-                    st.markdown("**Explanation**")
                     st.write(explanation)
-                for key, value in assessment.items():
-                    if key not in {"claim_id", "verdict", "overall_verdict", "confidence",
-                                   "confidence_score", "reliability", "explanation",
-                                   "verdict_explanation"}:
-                        st.markdown(f"**{key.replace('_', ' ').title()}**")
-                        if isinstance(value, (dict, list)):
-                            st.json(value)
-                        else:
-                            st.write(value)
+                reliability = item.get("reliability")
                 if reliability:
-                    st.markdown("**Reliability details**")
+                    st.markdown("**Source and evidence reliability**")
                     st.json(reliability)
+                other = {
+                    k: v for k, v in item.items()
+                    if k not in {"claim_id", "verdict", "overall_verdict", "confidence",
+                                 "confidence_score", "explanation", "verdict_explanation",
+                                 "reliability"}
+                }
+                if other:
+                    st.json(other)
     else:
-        st.info("No completed claim assessments were returned. Check agent results below for details.")
+        st.info("The workflow returned no final claim assessments. See agent diagnostics below.")
 
-    st.markdown("#### Agent activity")
-    agent_results = _as_dict(result.get("agent_results"))
-    if agent_results:
-        for agent_name, outputs in agent_results.items():
-            if not isinstance(outputs, list):
-                outputs = [outputs]
-            with st.expander(agent_name.replace("_", " ").title()):
+    agents = as_dict(result.get("agent_results"))
+    if agents:
+        with st.expander("Agent findings and evidence"):
+            for name, outputs in agents.items():
+                st.markdown(f"**{name.replace('_', ' ').title()}**")
+                if not isinstance(outputs, list):
+                    outputs = [outputs]
                 for output in outputs:
-                    output = _as_dict(output)
-                    st.caption(f"Status: {output.get('status', 'unknown')} · Claim: {output.get('claim_id', 'all')}")
+                    output = as_dict(output)
                     for finding in output.get("findings", []):
                         st.write(f"• {finding}")
                     for issue in output.get("issues", []):
                         st.warning(issue)
-                    evidence = output.get("evidence", [])
-                    if evidence:
-                        st.markdown("**Evidence and sources**")
-                        for item in evidence:
-                            item = _as_dict(item)
-                            st.write(item.get("title") or item.get("source_name") or "Source")
-                            if item.get("evidence_text"):
-                                st.write(item["evidence_text"])
-                            if item.get("url"):
-                                st.markdown(f"[Open source]({item['url']})")
-    else:
-        st.info("No agent output was returned.")
-
-    with st.expander("View complete technical result (JSON)"):
+                    for evidence in output.get("evidence", []):
+                        evidence = as_dict(evidence)
+                        st.write(evidence.get("title") or evidence.get("source_name") or "Evidence source")
+                        if evidence.get("evidence_text"):
+                            st.caption(evidence["evidence_text"])
+                        if evidence.get("url"):
+                            st.markdown(f"[View source]({evidence['url']})")
+    with st.expander("Technical details"):
         st.json(result)
 
 
 st.markdown(
     """
-    <div class="hero">
-      <h1 style="margin:0">⚖️ ArgueBot</h1>
-      <p style="font-size:1.08rem;margin:.45rem 0 0">
-        Evidence-aware argument analysis and debate intelligence
-      </p>
-      <p class="muted" style="margin:.35rem 0 0">
-        Enter a claim or argument. ArgueBot will parse it, retrieve evidence,
-        challenge its reasoning and prepare a claim-wise assessment.
-      </p>
+    <div class="brand">
+      <div class="brand-mark">⚖</div>
+      <h1>ARGUEBOT</h1>
+      <p>INTELLIGENT ARGUMENT ANALYSIS&nbsp; / &nbsp;EVIDENCE-DRIVEN REASONING</p>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-with st.sidebar:
-    st.markdown("### ArgueBot")
-    st.caption("Local interactive demo")
-    st.markdown("**Analysis pipeline**")
-    st.write("1. Argument parsing")
-    st.write("2. Evidence retrieval")
-    st.write("3. Fact checking")
-    st.write("4. Logical and bias analysis")
-    st.write("5. Devil's Advocate")
-    st.write("6. Debate Judge and final assessment")
-    st.divider()
-    st.caption("The first analysis may take longer while the evidence embedding model loads.")
-    if st.button("Clear conversation", use_container_width=True):
-        st.session_state.messages = []
-        st.rerun()
+st.markdown('<div class="eyebrow">01 / Enter your argument</div>', unsafe_allow_html=True)
+with st.form("argument_form", clear_on_submit=False):
+    argument = st.text_area(
+        "Enter argument",
+        placeholder="Type your argument here…",
+        height=150,
+        label_visibility="collapsed",
+    )
+    submitted = st.form_submit_button("ANALYSE ARGUMENT  →", use_container_width=True)
 
-if not st.session_state.messages:
-    st.markdown("### Start a debate")
-    st.write("Try one of these example arguments:")
-    examples = [
-        "Social media has a negative impact on students.",
-        "AI-powered adaptive learning systems improve student performance.",
-        "Remote work increases employee productivity.",
-    ]
-    cols = st.columns(len(examples))
-    for col, example in zip(cols, examples):
-        with col:
-            if st.button(example, use_container_width=True):
-                st.session_state.pending_prompt = example
-                st.rerun()
-
-for message in st.session_state.messages:
-    with st.chat_message(message["role"]):
-        if message["role"] == "user":
-            st.write(message["content"])
-        elif "error" in message:
-            st.error(message["error"])
-        else:
-            _render_analysis(message["result"])
-
-prompt = st.chat_input("Enter an argument to analyse…")
-if not prompt and st.session_state.get("pending_prompt"):
-    prompt = st.session_state.pop("pending_prompt")
-
-if prompt:
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
-        st.write(prompt)
-
-    with st.chat_message("assistant"):
+if submitted:
+    if not argument.strip():
+        st.warning("Please enter an argument first.")
+    else:
         try:
-            with st.spinner("ArgueBot is analysing your argument. Evidence search and the first model load can take a little time…"):
+            with st.spinner("Analysing your argument · retrieving evidence · evaluating reasoning…"):
                 from orchestration.ddoe.graph import run_ddoe
-                analysis_result = run_ddoe(prompt)
-            st.session_state.messages.append({"role": "assistant", "result": analysis_result})
-            _render_analysis(analysis_result)
+                result = run_ddoe(argument.strip())
+            st.divider()
+            render_result(result)
         except Exception as exc:
-            error_message = f"{type(exc).__name__}: {exc}"
-            st.session_state.messages.append({"role": "assistant", "error": error_message})
-            st.error("ArgueBot could not complete this analysis.")
+            st.error("ArgueBot could not complete the analysis.")
             st.exception(exc)
