@@ -1,13 +1,26 @@
 import os
+
+from dotenv import load_dotenv
 from google import genai
+
 from agents.argument_parser.prompts import build_parse_prompt
 from agents.argument_parser.schemas import ArgumentGraph
 
-client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
 def parse_argument(text: str) -> ArgumentGraph:
     """Parse raw argument text into a structured ArgumentGraph."""
-    if not text.strip():
+    if not text or not text.strip():
         raise ValueError("Argument text cannot be empty.")
-    response = client.models.generate_content(model="gemini-3.5-flash", contents=build_parse_prompt(text), config={"response_mime_type": "application/json"})
+
+    load_dotenv()
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise EnvironmentError("GEMINI_API_KEY is missing from the environment or .env")
+
+    client = genai.Client(api_key=api_key)
+    response = client.models.generate_content(
+        model="gemini-3.5-flash",
+        contents=build_parse_prompt(text),
+        config={"response_mime_type": "application/json"},
+    )
     return ArgumentGraph.model_validate_json(response.text)
