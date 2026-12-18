@@ -83,25 +83,29 @@ def build_consensus(claim_id: str, agent_results: dict) -> ConsensusResult:
     outputs = _collect_claim_outputs(claim_id, agent_results)
 
     contributing_agents = list(dict.fromkeys(
-        output["agent"] for output in outputs
+        output["agent"] for output in outputs if output["verdict"] is not None
     ))
 
+    # Only agents that actually issue a verdict should determine verdict
+    # consensus confidence. Analytical agents without a verdict (for example,
+    # Devil's Advocate) contribute useful challenges, not implicit votes.
     weighted_confidence = 0.0
     total_weight = 0.0
     verdict_votes = defaultdict(float)
 
     for output in outputs:
-        agent_name = output["agent"]
+        verdict = output["verdict"]
         confidence = output["confidence"]
 
-        weight = AGENT_RELEVANCE.get(agent_name, 0.05)
+        if verdict is None:
+            continue
 
+        agent_name = output["agent"]
+        weight = AGENT_RELEVANCE.get(agent_name, 0.05)
         weighted_confidence += confidence * weight
         total_weight += weight
 
-        verdict = output["verdict"]
-
-        if verdict is not None and confidence > 0:
+        if confidence > 0:
             verdict_votes[verdict] += weight * confidence
 
     agreements = []

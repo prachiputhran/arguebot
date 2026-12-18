@@ -148,6 +148,14 @@ def generate_final_output(
         "logical_analysis", []
     )
 
+    bias_outputs = relevant_outputs.get(
+        "bias_detection", []
+    )
+
+    evidence_outputs = relevant_outputs.get(
+        "evidence_retrieval", []
+    )
+
     devil_outputs = relevant_outputs.get(
         "devil_advocate", []
     )
@@ -156,15 +164,56 @@ def generate_final_output(
         "fact_checker", []
     )
 
-    # Collect logical findings and issues.
+    # Logical warnings are not automatically formal fallacies. Keep
+    # ordinary reasoning risks as weaknesses and reserve the fallacy list
+    # for findings that explicitly identify a fallacy.
     for output in logical_outputs:
-        fallacies.extend(
-            _as_list(_get_value(output, "findings", []))
+        logical_findings = _as_list(
+            _get_value(output, "findings", [])
         )
-
+        reasoning_risks = (
+            "the claim uses absolute",
+            "a conclusion indicator appears",
+            "the claim makes a causal",
+            "no explicit premise",
+        )
+        for finding in logical_findings:
+            if not isinstance(finding, str):
+                continue
+            lowered_finding = finding.lower()
+            if any(marker in lowered_finding for marker in reasoning_risks):
+                weaknesses.append(finding)
+            else:
+                # The logical-analysis agent emits named fallacies such as
+                # "False cause" and "Ad hominem" without always using the
+                # word "fallacy" in the finding itself.
+                fallacies.append(finding)
         weaknesses.extend(
             _as_list(_get_value(output, "issues", []))
         )
+
+    # Surface bias review as a qualified risk, not as proof of bias.
+    for output in bias_outputs:
+        weaknesses.extend(
+            f"Bias review: {finding}"
+            for finding in _as_list(_get_value(output, "findings", []))
+        )
+        weaknesses.extend(
+            _as_list(_get_value(output, "issues", []))
+        )
+
+    # Retrieval counts alone are not proof. Surface only retrieval failures
+    # or empty results as a gap that the argument still needs to address.
+    for output in evidence_outputs:
+        evidence_items = _as_list(_get_value(output, "evidence", []))
+        if not evidence_items:
+            weaknesses.extend(
+                f"Evidence retrieval: {finding}"
+                for finding in _as_list(_get_value(output, "findings", []))
+            )
+            weaknesses.extend(
+                _as_list(_get_value(output, "issues", []))
+            )
 
     # Collect weaknesses identified by the devil's advocate.
     for output in devil_outputs:
