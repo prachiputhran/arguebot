@@ -1,43 +1,80 @@
-# ArgueBot — Dynamic Debate Orchestration Engine (DDOE)
+# ArgueBot
 
-**Person 2: Prachi**
+ArgueBot is a modular argument-analysis and debate-orchestration system. It parses an argument into claims and premises, retrieves evidence for factual claims, checks those claims, evaluates reasoning, builds a weighted consensus, scores reliability, and produces an explainable per-claim assessment.
 
-This branch contains the DDOE implementation and its integration with Person 1's argument parser interface.
+## Architecture
 
-## Implemented
+1. **Argument Parser** — converts the submitted text into an `ArgumentGraph` containing claims, premises, a conclusion, assumptions, and evidence requirements.
+2. **DDOE** — scores argument complexity, selects the required specialist agents, routes execution, tracks claim IDs, and assembles the final result.
+3. **Evidence Intelligence** — searches the web through Tavily, cleans and classifies source content, stores it in ChromaDB, and retrieves semantically relevant evidence using Sentence Transformers.
+4. **Fact Checker** — asks Gemini to assess each factual claim using only the retrieved evidence and maps its verdict to the shared DDOE verdict vocabulary.
+5. **Reasoning specialists** — logical analysis and bias checks flag possible reasoning issues; the devil's-advocate handler generates challenge questions.
+6. **ACE** — combines completed specialist outputs into a weighted per-claim consensus.
+7. **RRE** — calculates source reliability, evidence quality, logical reliability, consistency, and an overall reliability score.
+8. **Explainability** — turns the consensus, reliability, findings, evidence, and citations into a structured final assessment.
 
-- Deterministic, explainable 0–1 complexity scoring using claim density, premise density, factual ratio, policy presence, and assumption load.
-- Explainable agent selection with recorded reasons for selected and skipped agents.
-- Shared Pydantic contracts: `ComplexityScore`, `AgentOutput`, and `DebateResult`; LangGraph state is represented by `DebateState`.
-- Parser integration: DDOE calls `agents.argument_parser.parser.parse_argument` by default. Tests can inject a parser with `parser_fn`.
-- Agent registry and output normalization, including claim-ID traceability.
-- Explicit `not_configured` and `failed` statuses instead of treating missing or failed specialist agents as successful.
-- LangGraph workflow: `parse → complexity → select_agents → execute_agents → debate_judge → finalize`.
-- Regression tests for complexity scoring, selection, parser integration, registered agents, missing handlers, and handler failures.
+## Shared integration contract
 
-## Agent selection
+The canonical contract is `orchestration/ddoe/schemas.py`.
 
-- Always includes `argument_parser`, `devil_advocate`, and `debate_judge`.
-- Adds `evidence_retrieval` and `fact_checker` when factual-claim ratio is greater than 0.30.
-- Adds `logical_analysis` when complexity is greater than 0.50.
-- Adds `bias_detection` when at least one policy claim is detected.
+- `AgentOutput` carries the agent name, status, findings, confidence, optional verdict, structured evidence, issues, claim IDs, and metadata.
+- `EvidenceItem` carries `evidence_id`, `claim_id`, `evidence_text`, `source_type`, `source_name`, `url`, `title`, `publication_year`, `retrieval_distance`, and `relevance_score`.
+- Verdicts are `VERIFIED`, `PARTIALLY_SUPPORTED`, `UNSUPPORTED`, and `CONTRADICTED`.
+- Evidence is always represented as structured objects. RRE owns reliability scoring; `reliability_score` is not part of `EvidenceItem`.
 
-Selection is dynamic, but execution currently occurs in a single orchestration node that iterates through selected agents. The graph does not yet create separate conditional LangGraph nodes for each specialist.
+## Requirements
 
-## Run
+- Python 3.11
+- Gemini API key for argument parsing and evidence-backed fact checking
+- Tavily API key for web evidence search
 
-```bash
-pip install -r requirements.txt
-pytest orchestration/ddoe/tests -q
+Create a local `.env` file (do not commit it):
+
+```env
+GEMINI_API_KEY=your_gemini_api_key
+TAVILY_API_KEY=your_tavily_api_key
 ```
 
-The default parser requires `GEMINI_API_KEY`. For tests or local integration, pass a `parser_fn` to `run_ddoe` to avoid a live Gemini call.
+## Install and run
 
-## Remaining integration work
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+python main.py "The argument you want ArgueBot to analyze"
+```
 
-- Implement and register concrete specialist handlers (`evidence_retrieval`, `fact_checker`, `logical_analysis`, `bias_detection`, `devil_advocate`, and `debate_judge`).
-- Connect the returned DDOE state to Person 3's ACE/RRE/Explainability modules using a shared adapter contract.
-- Run the full project test suite and end-to-end tests after the other branches are integrated.
-- Merge the completed integration into `main`.
+You can also pipe text into the application:
 
-**Status:** Core DDOE workflow and parser interface are present on branch `prachi`; full ArgueBot integration remains in progress.
+```bash
+echo "Your argument text" | python main.py
+```
+
+The application prints a JSON result containing the parsed argument, complexity and agent-selection details, per-agent outputs, and per-claim final assessments.
+
+## Tests
+
+Run the full automated test suite:
+
+```bash
+pytest -q
+```
+
+GitHub Actions runs the tests and a Python compile check on pushes and pull requests.
+
+## Current implementation notes
+
+- The default parser and fact checker use Gemini. Evidence search requires Tavily. Retrieval uses ChromaDB and a Sentence Transformers embedding model, which may download model files on first use.
+- If evidence services are not configured or unavailable, the relevant agent reports a failure rather than fabricating evidence. The rest of the workflow can still report an incomplete assessment.
+- Logical analysis, bias detection, and devil's-advocate challenge generation currently use transparent rule-based baseline handlers. They are integration-ready but can be upgraded to richer model-backed agents later.
+- The default evidence retrieval path performs live web search and stores retrieved material locally under `data/chroma_db`.
+
+## Project branches
+
+- `prachi` — integration branch containing DDOE and the combined modules.
+- `srush` — teammate's original Argument Parser, Evidence Intelligence, and Fact Checker work.
+- `ziyad` — teammate's original ACE, RRE, and Explainability work.
+- `main` — stable release branch; it should receive the integrated project only after integration tests pass.
+
+Teammate branches are kept untouched. Integration changes are made on `prachi` first.
