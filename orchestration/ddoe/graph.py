@@ -1,4 +1,5 @@
 """Dynamic LangGraph workflow for the Debate Orchestration Engine."""
+import logging
 from typing import Any, Callable
 
 from langgraph.graph import END, START, StateGraph
@@ -8,6 +9,8 @@ from orchestration.ddoe.complexity import compute_complexity
 from orchestration.ddoe.schemas import AgentOutput, DebateState
 from orchestration.ddoe.selector import select_agents
 from orchestration.ddoe.handlers import build_default_agent_registry
+
+logger = logging.getLogger(__name__)
 
 Parser = Callable[[str], Any]
 AGENT_NAMES = [
@@ -44,6 +47,7 @@ def build_ddoe_graph(
     registry = agent_registry if agent_registry is not None else build_default_agent_registry()
 
     def parse_node(state: DebateState) -> dict[str, Any]:
+        logger.info("Step 1/4: parsing the argument...")
         parsed = parse(state["raw_text"])
         argument_graph = parsed.model_dump() if hasattr(parsed, "model_dump") else parsed
         if not isinstance(argument_graph, dict):
@@ -58,6 +62,11 @@ def build_ddoe_graph(
             claim_ids=_claim_ids(argument_graph),
             metadata={"conclusion": argument_graph.get("conclusion", "")},
         )
+        logger.info(
+            "Argument parsed: %d claim(s), %d premise(s).",
+            len(argument_graph.get("claims", [])),
+            len(argument_graph.get("premises", [])),
+        )
         return {
             "argument_graph": argument_graph,
             "agent_results": {"argument_parser": [parser_output.model_dump()]},
@@ -65,12 +74,14 @@ def build_ddoe_graph(
         }
 
     def complexity_node(state: DebateState) -> dict[str, Any]:
+        logger.info("Step 2/4: assessing argument complexity...")
         return {"complexity": compute_complexity(state["argument_graph"]).model_dump()}
 
     def selection_node(state: DebateState) -> dict[str, Any]:
         from orchestration.ddoe.schemas import ComplexityScore
         complexity = ComplexityScore.model_validate(state["complexity"])
         required = select_agents(complexity)
+        logger.info("Step 3/4: selected agents: %s", ", ".join(required))
         return {
             "complexity": complexity.model_dump(),
             "required_agents": required,
@@ -79,9 +90,11 @@ def build_ddoe_graph(
 
     def make_agent_node(agent_name: str):
         def execute(state: DebateState) -> dict[str, Any]:
+            logger.info("Running agent: %s", agent_name)
             outputs = run_agent(state, agent_name, registry.get(agent_name))
             results = dict(state.get("agent_results", {}))
             results[agent_name] = outputs
+            logger.info("Finished agent: %s", agent_name)
             return {"agent_results": results}
         return execute
 
@@ -99,6 +112,7 @@ def build_ddoe_graph(
         return "finalize"
 
     def finalize_node(state: DebateState) -> dict[str, Any]:
+        logger.info("Step 4/4: assembling final claim assessments...")
         judge_results = state.get("agent_results", {}).get("debate_judge", [])
         completed = [item for item in judge_results if item.get("status") == "completed"]
         assessments = []
