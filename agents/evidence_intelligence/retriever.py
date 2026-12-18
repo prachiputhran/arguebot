@@ -122,7 +122,11 @@ class EvidenceRetriever:
                     metadata.get("year")
                 ),
                 "retrieval_distance": distance,
-                "relevance_score": None
+                "relevance_score": float(
+                    metadata.get("search_score")
+                    if metadata.get("search_score") is not None
+                    else 1.0 / (1.0 + distance)
+                )
             })
 
         return evidence
