@@ -43,6 +43,15 @@ def generate_content_with_retry(
             )
         except Exception as exc:
             message = str(exc).lower()
+            daily_quota_markers = (
+                "quota exceeded",
+                "requests per day",
+                "per day limit exceeded",
+                "free_tier_requests",
+            )
+            if any(marker in message for marker in daily_quota_markers):
+                logger.error("Gemini daily quota exhausted; skipping retries.")
+                raise
             transient = any(marker in message for marker in _TRANSIENT_MARKERS)
             if not transient or attempt == attempts - 1:
                 raise
