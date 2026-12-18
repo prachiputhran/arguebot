@@ -67,8 +67,10 @@ GitHub Actions runs the tests and a Python compile check on pushes and pull requ
 
 - The default parser and fact checker use Gemini. Evidence search requires Tavily. Retrieval uses ChromaDB and a Sentence Transformers embedding model, which may download model files on first use.
 - If evidence services are not configured or unavailable, the relevant agent reports a failure rather than fabricating evidence. The rest of the workflow can still report an incomplete assessment.
+- Empty evidence searches receive up to two focused retries: a concise keyword query and a research-oriented query. Retrieved records remain scoped to the current claim.
+- Fact-check confidence is calibrated against source reliability. A positive model assessment based only on weak or unclassified sources is downgraded to `PARTIALLY_SUPPORTED`; retrieval relevance alone is not treated as proof.
 - Logical analysis, bias detection, and devil's-advocate challenge generation currently use transparent rule-based baseline handlers. They are integration-ready but can be upgraded to richer model-backed agents later.
-- The default evidence retrieval path performs live web search and stores retrieved material locally under `data/chroma_db`.
+- The default evidence retrieval path performs live web search and stores retrieved material locally under `data/chroma_db`. The first run may download the Sentence Transformers embedding model.
 
 ## Project branches
 
@@ -81,4 +83,4 @@ Teammate branches are kept untouched. Integration changes are made on `prachi` f
 
 ## Release status
 
-The integrated ArgueBot implementation is maintained on `main`. The `prachi` branch was used as the integration branch; the original `srush` and `ziyad` branches remain unchanged. The integrated CI suite currently reports 57 passing tests and a successful Python compile check.
+The integrated ArgueBot implementation is maintained on `main`. The `prachi` branch was used as the integration branch; the original `srush` and `ziyad` branches remain unchanged. The CI workflow runs the automated test suite and a Python compile check on pushes and pull requests. Confirm the latest run in the repository's Actions tab before treating a release as validated.

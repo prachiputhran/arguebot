@@ -146,3 +146,11 @@ def test_linkedin_is_classified_as_social_media(monkeypatch):
     ingestion = EvidenceIngestion.__new__(EvidenceIngestion)
 
     assert ingestion.classify_source("https://www.linkedin.com/posts/example") == "social_media"
+
+
+def test_research_fallback_query_adds_research_terms():
+    from orchestration.ddoe.handlers import _research_search_query
+
+    query = _research_search_query("AI improves student learning outcomes.")
+
+    assert query == "AI improves student learning outcomes research study evidence"

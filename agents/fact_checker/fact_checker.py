@@ -165,12 +165,30 @@ def to_agent_output(
     shared AgentOutput contract for downstream agents.
     """
 
+    from intelligence.rre.reliability import score_source_reliability
+
     verdict_mapping = {
         "Supported": "VERIFIED",
         "Partially Supported": "PARTIALLY_SUPPORTED",
         "Contradicted": "CONTRADICTED",
         "Insufficient Evidence": "UNSUPPORTED"
     }
+
+    # A model's confidence describes its interpretation of the supplied text;
+    # it does not establish that the publishers themselves are trustworthy.
+    # Calibrate confidence against publisher quality and avoid a full VERIFIED
+    # verdict when support comes only from low-quality or unclassified sources.
+    source_quality = score_source_reliability(evidence)
+    calibrated_confidence = round(
+        result.confidence_score * source_quality, 2
+    )
+    verdict = verdict_mapping[result.verdict]
+    if (
+        result.verdict == "Supported"
+        and source_quality < 0.60
+        and result.supporting_evidence
+    ):
+        verdict = "PARTIALLY_SUPPORTED"
 
     shared_evidence = [
         EvidenceItem(
@@ -192,8 +210,8 @@ def to_agent_output(
         agent="fact_checker",
         status="completed",
         findings=[result.explanation],
-        confidence=result.confidence_score,
-        verdict=verdict_mapping[result.verdict],
+        confidence=calibrated_confidence,
+        verdict=verdict,
         evidence=shared_evidence,
         issues=[],
         claim_id=result.claim_id,
