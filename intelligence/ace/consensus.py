@@ -83,7 +83,7 @@ def build_consensus(claim_id: str, agent_results: dict) -> ConsensusResult:
     outputs = _collect_claim_outputs(claim_id, agent_results)
 
     contributing_agents = list(dict.fromkeys(
-        output["agent"] for output in outputs
+        output["agent"] for output in outputs if output["verdict"] is not None
     ))
 
     # Only agents that actually issue a verdict should determine verdict
