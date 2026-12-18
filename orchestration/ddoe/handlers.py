@@ -145,21 +145,9 @@ def _bias_detection_handler(state: DebateState):
 
 
 def _devil_advocate_handler(state: DebateState):
-    outputs = []
-    for claim in _claims(state):
-        claim_id = str(claim.get("id"))
-        outputs.append(AgentOutput(
-            agent="devil_advocate",
-            claim_id=claim_id,
-            claim_ids=[claim_id],
-            findings=[
-                "What credible evidence could disprove or qualify this claim?",
-                "Are there relevant counterexamples or alternative explanations?",
-                "Does the conclusion follow from the stated premises?",
-            ],
-            confidence=0.60,
-        ))
-    return outputs
+    from orchestration.ddoe.devil_advocate import analyze_claim
+
+    return [analyze_claim(claim, state) for claim in _claims(state)]
 
 
 def _debate_judge_handler(state: DebateState):
