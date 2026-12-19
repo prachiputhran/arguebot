@@ -1,10 +1,6 @@
-import os
 import json
 
-from dotenv import load_dotenv
-from google import genai
-
-from agents.gemini_utils import generate_content_with_retry
+from agents.openai_utils import generate_json
 from agents.fact_checker.schemas import (
     FactCheckInput,
     FactCheckResult
@@ -14,15 +10,6 @@ from orchestration.ddoe.schemas import (
     AgentOutput,
     EvidenceItem
 )
-
-
-def _get_client():
-    """Create the Gemini client only when a fact-check request is made."""
-    load_dotenv()
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise EnvironmentError("GEMINI_API_KEY is missing from the environment or .env")
-    return genai.Client(api_key=api_key)
 
 
 def check_claim(data: FactCheckInput) -> FactCheckResult:
@@ -104,15 +91,10 @@ Allowed verdicts:
 - Insufficient Evidence
 """
 
-    response = generate_content_with_retry(
-        _get_client(),
-        model="gemini-3.5-flash",
-        contents=prompt,
-        config={"response_mime_type": "application/json"},
-    )
+    response_text = generate_json(prompt)
 
     try:
-        result_data = json.loads(response.text)
+        result_data = json.loads(response_text)
         result_data["claim_id"] = data.claim_id
 
         result = FactCheckResult.model_validate(result_data)
@@ -129,7 +111,7 @@ Allowed verdicts:
 
     if not returned_ids.issubset(valid_evidence_ids):
         raise ValueError(
-            "Gemini returned evidence IDs that were not provided."
+            "OpenAI returned evidence IDs that were not provided."
         )
 
     if supporting_ids.intersection(contradicting_ids):
