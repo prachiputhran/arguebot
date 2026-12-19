@@ -7,7 +7,7 @@ ArgueBot is a modular argument-analysis and debate-orchestration system. It pars
 1. **Argument Parser** — converts the submitted text into an `ArgumentGraph` containing claims, premises, a conclusion, assumptions, and evidence requirements.
 2. **DDOE** — scores argument complexity, selects the required specialist agents, routes execution, tracks claim IDs, and assembles the final result.
 3. **Evidence Intelligence** — searches the web through Tavily, cleans and classifies source content, stores it in ChromaDB, and retrieves semantically relevant evidence using Sentence Transformers.
-4. **Fact Checker** — asks Gemini to assess each factual claim using only the retrieved evidence and maps its verdict to the shared DDOE verdict vocabulary.
+4. **Fact Checker** — uses OpenAI to assess each factual claim using only the retrieved evidence and maps its verdict to the shared DDOE verdict vocabulary.
 5. **Reasoning specialists** — logical analysis and bias checks flag possible reasoning issues; the devil's-advocate handler generates challenge questions.
 6. **ACE** — combines completed specialist outputs into a weighted per-claim consensus.
 7. **RRE** — calculates source reliability, evidence quality, logical reliability, consistency, and an overall reliability score.
@@ -25,13 +25,14 @@ The canonical contract is `orchestration/ddoe/schemas.py`.
 ## Requirements
 
 - Python 3.11
-- Gemini API key for argument parsing and evidence-backed fact checking
+- OpenAI API key for argument parsing and evidence-backed fact checking
 - Tavily API key for web evidence search
 
 Create a local `.env` file (do not commit it):
 
 ```env
-GEMINI_API_KEY=your_gemini_api_key
+OPENAI_API_KEY=your_openai_api_key
+OPENAI_MODEL=gpt-4.1-mini
 TAVILY_API_KEY=your_tavily_api_key
 ```
 
@@ -66,7 +67,7 @@ streamlit run app.py
 Then open the local URL printed in the terminal (normally
 `http://localhost:8501`). Enter an argument in the chat box to run the complete
 DDOE analysis. Keep the terminal open while using the app; press Ctrl+C there to stop it.
-The existing `.env` file must contain the Gemini and Tavily API keys described above.
+The existing `.env` file must contain the OpenAI and Tavily API keys described above.
 
 ## Tests
 
@@ -80,7 +81,7 @@ GitHub Actions runs the tests and a Python compile check on pushes and pull requ
 
 ## Current implementation notes
 
-- The default parser and fact checker use Gemini. Evidence search requires Tavily. Retrieval uses ChromaDB and a Sentence Transformers embedding model, which may download model files on first use.
+- The default parser and fact checker use OpenAI (default model: `gpt-4.1-mini`). Evidence search requires Tavily. Retrieval uses ChromaDB and a Sentence Transformers embedding model, which may download model files on first use.
 - If evidence services are not configured or unavailable, the relevant agent reports a failure rather than fabricating evidence. The rest of the workflow can still report an incomplete assessment.
 - Empty evidence searches receive up to two focused retries: a concise keyword query and a research-oriented query. Retrieved records remain scoped to the current claim.
 - Fact-check confidence is calibrated against source reliability. A positive model assessment based only on weak or unclassified sources is downgraded to `PARTIALLY_SUPPORTED`; retrieval relevance alone is not treated as proof.
