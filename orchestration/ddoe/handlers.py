@@ -139,7 +139,7 @@ def _fact_checker_handler(state: DebateState):
         if str(claim.get("claim_type", "")).lower() != "factual":
             continue
         claim_id = str(claim["id"])
-        logger.info("Fact-checking claim %s with Gemini.", claim_id)
+        logger.info("Fact-checking claim %s with OpenAI.", claim_id)
         evidence_data = _evidence_for_claim(state, claim_id)
         evidence = [Evidence.model_validate(item) for item in evidence_data]
         request = FactCheckInput(
